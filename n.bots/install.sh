@@ -2,8 +2,9 @@
 # n.suite — установщик n.ui + n.bots. Запуск: sudo ./install.sh
 set -euo pipefail
 
-VERSION="1.0.0"
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+VERSION="$(sed -n 's/^__version__ = "\(.*\)"/\1/p' "$SRC/n-bots/nbots/__init__.py")"
+[ -n "$VERSION" ] || { echo "Не удалось определить версию n.bots" >&2; exit 1; }
 DEST="${SUITE_DEST:-}"                    # для тестов: изолированный корень
 BASE="$DEST/opt/n-suite"
 REL="$BASE/releases/$VERSION"

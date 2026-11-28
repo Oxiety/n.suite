@@ -80,6 +80,12 @@ def run_checks() -> List[Check]:
                 res.append(("warn", "Файрвол ufw", "установлен, но выключен"))
     except Exception:  # noqa: BLE001
         pass
+    # программы набора n.suite
+    try:
+        from . import suiteview
+        res.extend(suiteview.checks())
+    except Exception:  # noqa: BLE001
+        pass
     # http
     for hc in cfg.get("health_checks", []):
         ok, desc = _http(hc["url"])

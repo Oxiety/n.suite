@@ -21,6 +21,7 @@ HELP = f"""\
   stk ports           слушающие порты
   stk firewall        состояние и правила файрвола (ufw)
   stk doctor          комплексная проверка (код выхода 1, если есть проблемы)
+  stk suite           программы набора n.suite: версии и службы
   stk backup [имя]    резервная копия по профилю (без имени — список профилей)
   stk scripts         список своих скриптов;   stk run ИМЯ — выполнить скрипт
   stk legacy          запустить VPS STK 1 (если установлен)
@@ -68,6 +69,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     if cmd == "doctor":
         from . import doctor
         return doctor.plain()
+    if cmd == "suite":
+        from . import suiteview
+        for ln in suiteview.lines():
+            print(ln)
+        return 0
     if cmd == "backup":
         from . import backups
         if len(argv) < 2:
@@ -127,7 +133,7 @@ def selftest() -> int:
 
     line(sys.version_info >= (3, 10), f"Python {sys.version.split()[0]} (нужен 3.10+)")
     mods = ["core", "dash", "sysinfo", "services", "ports", "logs", "dockertool", "backups", "updates",
-            "scripts", "doctor", "firewall", "app", "nginx.engine", "nginx.tui", "nginx.cli"]
+            "scripts", "doctor", "suiteview", "firewall", "app", "nginx.engine", "nginx.tui", "nginx.cli"]
     import importlib
     for m in mods:
         try:

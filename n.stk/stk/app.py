@@ -5,7 +5,7 @@ import subprocess
 
 from . import __version__, core, dash
 from nui import term as ui
-from . import backups, doctor, dockertool, firewall, logs, ports, scripts, services, updates
+from . import backups, doctor, dockertool, firewall, logs, ports, scripts, services, suiteview, updates
 from .nginx import tui as nginx_tui
 from nui.term import C, G, Term, menu, message, st
 
@@ -22,6 +22,7 @@ MAIN = [
     ("f", "Файрвол", "ufw: открыть/закрыть порты, защита SSH"),
     ("s", "Мои скрипты", "собственные команды внутри STK"),
     ("d", "Диагностика", "комплексная проверка сервера"),
+    ("n", "n.suite", "программы набора: версии, службы, общий конфиг"),
     ("l", "VPS STK 1", "классическое меню (если установлено)"),
     ("m", "Вид экрана", "авто / мобильный / компьютер"),
     ("q", "Выход", ""),
@@ -106,6 +107,8 @@ def run(term: Term) -> None:
                 scripts.run_view(term)
             elif r == "d":
                 doctor.run_view(term)
+            elif r == "n":
+                suiteview.run_view(term)
             elif r == "l":
                 run_legacy(term)
         except (KeyboardInterrupt, EOFError):

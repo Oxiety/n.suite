@@ -428,5 +428,51 @@ class WebTests(unittest.TestCase):
         self.assertIn("error", d)
 
 
+class SharedConfigTests(unittest.TestCase):
+    """Общий конфиг набора задаёт домен и администратора по умолчанию; свой конфиг n.mail сильнее."""
+
+    def setUp(self):
+        import tempfile
+        self.tmp = tempfile.mkdtemp(prefix="nmail-suite-")
+        self._env = dict(os.environ)
+        self._sys, self._user = config.SYSTEM_CONFIG, config.USER_CONFIG
+        os.environ["NSUITE_ETC"] = self.tmp
+        config.SYSTEM_CONFIG = os.path.join(self.tmp, "none.json")
+        config.USER_CONFIG = os.path.join(self.tmp, "none.toml")
+
+    def tearDown(self):
+        import shutil
+        os.environ.clear(); os.environ.update(self._env)
+        config.SYSTEM_CONFIG, config.USER_CONFIG = self._sys, self._user
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def write(self, path, data):
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(data, f)
+
+    def test_without_shared_config_defaults_stay(self):
+        c = config.load(web=True)
+        self.assertEqual((c["domain"], c["allowed_users"]), ("northling.space", ["northling"]))
+
+    def test_shared_config_overrides_defaults(self):
+        self.write(os.path.join(self.tmp, "config.json"), {"domain": "example.org", "admin": "alice"})
+        c = config.load(web=True)
+        self.assertEqual((c["domain"], c["allowed_users"]), ("example.org", ["alice"]))
+
+    def test_own_config_wins_over_shared(self):
+        self.write(os.path.join(self.tmp, "config.json"), {"domain": "example.org", "admin": "alice"})
+        own = os.path.join(self.tmp, "own.json")
+        self.write(own, {"domain": "mail.example.net"})
+        config.SYSTEM_CONFIG = own
+        c = config.load(web=True)
+        self.assertEqual(c["domain"], "mail.example.net")        # свой конфиг сильнее
+        self.assertEqual(c["allowed_users"], ["alice"])           # а то, что не задано, берётся из общего
+
+    def test_garbage_shared_values_are_ignored(self):
+        self.write(os.path.join(self.tmp, "config.json"), {"domain": 5, "admin": ["x"]})
+        c = config.load(web=True)
+        self.assertEqual((c["domain"], c["allowed_users"]), ("northling.space", ["northling"]))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

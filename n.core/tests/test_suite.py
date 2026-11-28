@@ -74,6 +74,7 @@ class ManifestTests(Env):
             for b in c["bins"]:
                 self.assertIn(b, text, f"{cid}: лаунчер {b} не найден в install.sh")
             self.assertIn("NUI_SRC", text, f"{cid}: установщик не кладёт n.ui в релиз")
+            self.assertNotRegex(text, r'(?m)^VERSION="\d', f"{cid}: версия зашита в install.sh, а не читается из пакета")
 
     def test_every_app_version_is_single_sourced(self):
         for cid, c in suite.components().items():
