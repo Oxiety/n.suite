@@ -9,6 +9,8 @@ import urllib.request
 import uuid
 from typing import Any, Dict, List, Optional, Tuple, Union
 
+import nproxy
+
 API = os.environ.get("NBOTS_TG_API", "https://api.telegram.org")
 
 
@@ -27,13 +29,15 @@ def esc(s: Any) -> str:
     return str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
-FileArg = Union[str, Tuple[str, bytes]]   # URL / file_id либо (имя, байты)
+FileArg = Union[str, Tuple[str, bytes]]
 
 
 class Telegram:
-    def __init__(self, token: str, api: Optional[str] = None) -> None:
+    def __init__(self, token: str, api: Optional[str] = None,
+                 opener: Optional[urllib.request.OpenerDirector] = None) -> None:
         self._token = token
         self.api = (api or API).rstrip("/")
+        self.opener = opener or nproxy.build_opener()
 
     def _scrub(self, text: str) -> str:
         return text.replace(self._token, "<token>") if self._token else text
@@ -48,12 +52,12 @@ class Telegram:
                 else:
                     body, ctype = json.dumps(params or {}).encode(), "application/json"
                 req = urllib.request.Request(url, data=body, headers={"Content-Type": ctype})
-                with urllib.request.urlopen(req, timeout=timeout) as r:
+                with self.opener.open(req, timeout=timeout) as r:
                     data = json.loads(r.read().decode("utf-8"))
             except urllib.error.HTTPError as e:
                 try:
                     data = json.loads(e.read().decode("utf-8"))
-                except Exception:  # noqa: BLE001
+                except Exception:
                     raise TgError(e.code, e.reason or "HTTP error")
             except (urllib.error.URLError, OSError, ValueError) as e:
                 raise TgNetError(self._scrub(str(e)))
@@ -66,7 +70,6 @@ class Telegram:
             raise TgError(int(data.get("error_code", 0)), str(data.get("description", "")), ra)
         raise TgError(429, "too many retries")
 
-    # — методы —
     def get_me(self) -> Dict[str, Any]:
         return self.call("getMe", timeout=15)
 
@@ -120,7 +123,7 @@ class Telegram:
     def download(self, file_path: str, limit: int = 21 * 1024 * 1024) -> bytes:
         url = f"{self.api}/file/bot{self._token}/{file_path}"
         try:
-            with urllib.request.urlopen(url, timeout=60) as r:
+            with self.opener.open(url, timeout=60) as r:
                 data = r.read(limit + 1)
         except (urllib.error.URLError, OSError) as e:
             raise TgNetError(self._scrub(str(e)))
