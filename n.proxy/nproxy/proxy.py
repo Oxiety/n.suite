@@ -42,7 +42,7 @@ class ProxyConfig:
     def validate(self) -> None:
         if not self.enabled:
             return
-        if not self.host or any(c in self.host for c in "/?#@"):
+        if not self.host or any(c in self.host for c in "/?#@:") or any(c.isspace() for c in self.host):
             raise ProxyError("Укажи корректный адрес прокси без схемы и пути")
         if not 1 <= self.port <= 65535:
             raise ProxyError("Порт должен быть от 1 до 65535")
@@ -101,7 +101,7 @@ def build_opener(config: Optional[ProxyConfig] = None) -> urllib.request.OpenerD
     cfg = config if config is not None else load_config()
     cfg.validate()
     if not cfg.enabled:
-        return urllib.request.build_opener()
+        return urllib.request.build_opener(urllib.request.ProxyHandler({}))
     url = proxy_url(cfg)
     return urllib.request.build_opener(
         urllib.request.ProxyHandler({"http": url, "https": url})
