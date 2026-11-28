@@ -6,6 +6,11 @@
       "desc": "Общая библиотека: интерфейс и связь программ набора (кладётся внутрь каждой программы)",
       "requires": []
     },
+    "proxy": {
+      "title": "n.proxy", "kind": "lib", "dir": "n.proxy", "pkg": "nproxy", "pkgpath": "n.proxy/nproxy",
+      "desc": "Общая библиотека HTTP/HTTPS-прокси для сетевых модулей",
+      "requires": []
+    },
     "core": {
       "title": "n.suite", "kind": "app", "dir": "n.core", "pkg": "nsuite", "pkgpath": "n.core/nsuite",
       "desc": "Менеджер набора: установка, статус, обновление и удаление программ",
@@ -30,7 +35,7 @@
       "desc": "Telegram-боты: Сторож, n.music, загрузка файлов на сайт",
       "base": "/opt/n-suite", "bins": ["nbots"],
       "units": ["n-bot@sentinel.service", "n-bot@music.service", "n-bot@northling.service"],
-      "requires": ["ui"]
+      "requires": ["ui", "proxy"]
     }
   }
 }
