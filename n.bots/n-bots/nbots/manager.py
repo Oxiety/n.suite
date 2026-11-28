@@ -1,0 +1,172 @@
+"""Интерактивный менеджер ботов (TUI на n.ui)."""
+from __future__ import annotations
+
+from typing import Any, Dict, List, Optional
+
+from nui import term as ui
+
+from . import registry
+from .core import BotConfig, TOKEN_RE, UNIT, have, mask, run
+from .tg import Telegram, TgError, TgNetError
+
+
+# — systemd —
+def unit(bot_id: str) -> str:
+    return UNIT.format(bot_id)
+
+
+def status(bot_id: str) -> Dict[str, str]:
+    if not have("systemctl"):
+        return {"active": "n/a", "enabled": "n/a"}
+    a = run(["systemctl", "is-active", unit(bot_id)]).out.strip() or "unknown"
+    e = run(["systemctl", "is-enabled", unit(bot_id)]).out.strip() or "disabled"
+    return {"active": a, "enabled": e}
+
+
+def ctl(action: str, bot_id: str) -> "Any":
+    if action in ("enable", "disable"):
+        return run(["systemctl", action, "--now", unit(bot_id)], 60)
+    return run(["systemctl", action, unit(bot_id)], 60)
+
+
+def logs(bot_id: str, n: int = 200) -> List[str]:
+    r = run(["journalctl", "-u", unit(bot_id), "-n", str(n), "--no-pager", "-o", "short-iso"], 20)
+    return (r.out or r.err or "Журнал пуст.").splitlines()
+
+
+# — строки списка —
+def rows() -> List[Dict[str, Any]]:
+    out = []
+    for s in registry.SPECS:
+        c = BotConfig.load(s.id)
+        st = status(s.id)
+        out.append({"id": s.id, "title": s.title, "desc": s.desc, "configured": c.configured,
+                    "active": st["active"], "enabled": st["enabled"], "ids": len(c.allowed_ids)})
+    return out
+
+
+def state_text(r: Dict[str, Any]) -> str:
+    if not r["configured"]:
+        return "не настроен"
+    return {"active": "работает", "inactive": "остановлен", "failed": "упал", "activating": "запуск"}.get(r["active"], r["active"])
+
+
+def state_color(r: Dict[str, Any]):
+    if not r["configured"]:
+        return ui.C.dim
+    return {"active": ui.C.ok, "failed": ui.C.bad}.get(r["active"], ui.C.warn)
+
+
+# — мастер настройки —
+def configure(term: "ui.Term", row: Optional[Dict[str, Any]]) -> None:
+    if not row:
+        return
+    spec = registry.spec(row["id"])
+    cfg = BotConfig.load(spec.id)
+    data = cfg.data
+    data.setdefault("options", {})
+    if spec.id == "sentinel" or True:
+        tok = ui.prompt_text(term, f"{spec.title}: токен бота", "Токен от @BotFather" + (f" (сейчас {mask(cfg.token)}, Enter — оставить)" if cfg.token else ""),
+                             default="", secret=True,
+                             validator=lambda v: None if (not v and cfg.token) or TOKEN_RE.match(v.strip()) else "Токен выглядит неверно (формат 123456789:AA…)")
+        if tok is None:
+            return
+        if tok.strip():
+            data["token"] = tok.strip()
+    # проверка токена
+    try:
+        me = ui.spinner(term, "Проверяю токен…", lambda: Telegram(data["token"]).get_me())
+    except (TgError, TgNetError) as exc:
+        ui.message(term, "Токен не принят", [str(exc), "", "Настройки не сохранены."], "err")
+        return
+    default_ids = ",".join(str(i) for i in cfg.allowed_ids) or _known_ids()
+    ids = ui.prompt_text(term, "Кому разрешён доступ", "Telegram ID через запятую (узнать свой — написать боту /id)",
+                         default=default_ids,
+                         validator=lambda v: None if all(p.strip().lstrip("-").isdigit() for p in v.split(",") if p.strip()) and v.strip() else "Только числа через запятую")
+    if ids is None:
+        return
+    data["allowed_ids"] = [int(p) for p in ids.split(",") if p.strip()]
+    for f in spec.fields:
+        cur = str(data["options"].get(f.key, f.default))
+        label = f.label + (f" — {f.hint}" if f.hint else "")
+        if f.secret and cur:
+            label += f" (сейчас {mask(cur)}, Enter — оставить)"
+        v = ui.prompt_text(term, spec.title, label, default="" if f.secret else cur, secret=f.secret)
+        if v is None:
+            return
+        if v.strip() or not f.secret:
+            data["options"][f.key] = v.strip()
+    cfg.save()
+    ui.message(term, "Сохранено", [f"Бот @{me.get('username')} настроен.", "Конфиг: " + cfg.path], "ok")
+    if ui.confirm(term, ["Запустить бота сейчас и включить автозапуск?"], "Запуск"):
+        r = ctl("enable", spec.id)
+        ui.message(term, "Готово" if r.ok else "Ошибка", [r.text or "Запущен."], "ok" if r.ok else "err")
+
+
+def _known_ids() -> str:
+    seen: List[int] = []
+    for s in registry.SPECS:
+        for i in BotConfig.load(s.id).allowed_ids:
+            if i not in seen:
+                seen.append(i)
+    return ",".join(map(str, seen))
+
+
+def _need(term: "ui.Term", row: Optional[Dict[str, Any]]) -> bool:
+    if row and not row["configured"]:
+        ui.message(term, "Сначала настрой", ["У этого бота нет токена — нажми C."], "warn")
+        return False
+    return bool(row)
+
+
+def act_ctl(action: str, verb: str):
+    def fn(term: "ui.Term", row: Optional[Dict[str, Any]]) -> None:
+        if not _need(term, row):
+            return
+        r = ctl(action, row["id"])  # type: ignore[index]
+        ui.message(term, verb, [r.text or "Выполнено."], "ok" if r.ok else "err")
+    return fn
+
+
+def act_logs(term: "ui.Term", row: Optional[Dict[str, Any]]) -> None:
+    if row:
+        ui.pager(term, f"Журнал: {row['title']}", logs(row["id"]), extra={"r": ("обновить", lambda: logs(row["id"]))},
+                 start_bottom=True)
+
+
+def act_test(term: "ui.Term", row: Optional[Dict[str, Any]]) -> None:
+    if not _need(term, row):
+        return
+    cfg = BotConfig.load(row["id"])  # type: ignore[index]
+    try:
+        me = ui.spinner(term, "Запрос getMe…", lambda: Telegram(cfg.token).get_me())
+        ui.message(term, "Связь есть", [f"@{me.get('username')} · {me.get('first_name')}"], "ok")
+    except (TgError, TgNetError) as exc:
+        ui.message(term, "Нет связи", [str(exc)], "err")
+
+
+def act_forget(term: "ui.Term", row: Optional[Dict[str, Any]]) -> None:
+    if not row or not row["configured"]:
+        return
+    if ui.confirm(term, [f"Остановить «{row['title']}» и удалить её токен с сервера?"], "Удаление", danger=True):
+        ctl("disable", row["id"])
+        BotConfig.load(row["id"]).delete()
+        ui.message(term, "Удалено", ["Настройки бота стёрты."], "ok")
+
+
+def detail(r: Dict[str, Any]) -> List[str]:
+    return [ui.kv("Бот", r["title"], 12), ui.kv("Описание", r["desc"], 12), ui.kv("Состояние", state_text(r), 12),
+            ui.kv("Автозапуск", r["enabled"], 12), ui.kv("Доступ", f"{r['ids']} Telegram ID", 12)]
+
+
+def run_app(term: "ui.Term") -> None:
+    ui.list_view(
+        term, "Боты",
+        [ui.Col("Бот", "title", 18), ui.Col("Состояние", state_text, 14, color=state_color),
+         ui.Col("Описание", "desc")],
+        rows,
+        [ui.Act("c", "настроить", configure), ui.Act("s", "старт", act_ctl("start", "Старт")),
+         ui.Act("x", "стоп", act_ctl("stop", "Стоп")), ui.Act("r", "рестарт", act_ctl("restart", "Рестарт")),
+         ui.Act("l", "журнал", act_logs), ui.Act("t", "проверка", act_test), ui.Act("d", "удалить", act_forget)],
+        detail=detail, refresh=3, on_enter=lambda t, r: configure(t, r),
+        card=lambda r: (r["title"], state_text(r) + " · " + r["desc"], state_color(r)))

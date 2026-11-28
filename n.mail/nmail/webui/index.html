@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="referrer" content="no-referrer">
+<title>n.mail — northling</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body class="v-list">
+
+<!-- ВХОД -->
+<section id="login" class="stage" hidden>
+  <form class="win win-small" id="login-form" autocomplete="on">
+    <div class="titlebar"><span class="title">n.mail.exe</span><span class="tag">вход</span><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></div>
+    <div class="win-body">
+      <p class="lead">Почта <b>northling.space</b></p>
+      <label>Логин<input id="l-user" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+      <label>Пароль<input id="l-pass" name="password" type="password" autocomplete="current-password" required></label>
+      <p class="err" id="l-err" role="alert"></p>
+      <button class="btn primary" id="l-go" type="submit">Войти</button>
+      <p class="fine">Вход проверяется прямо в почтовом сервере. Пароль не сохраняется на диске.</p>
+    </div>
+  </form>
+</section>
+
+<!-- ПРИЛОЖЕНИЕ -->
+<div id="app" class="stage" hidden>
+  <div class="win win-main">
+    <div class="titlebar">
+      <span class="title">n.mail.exe</span>
+      <span class="tag" id="who"></span>
+      <span class="spacer"></span>
+      <button class="btn small" id="b-compose" title="Новое письмо (C)">✎ Написать</button>
+      <button class="btn small ghost" id="b-logout" title="Выйти">Выйти</button>
+      <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+    </div>
+    <div class="panes">
+      <nav id="folders" aria-label="Папки"></nav>
+      <section id="list-pane">
+        <div class="pane-head">
+          <span class="pane-title" id="list-title">Входящие</span>
+          <span class="count" id="list-count"></span>
+          <span class="spacer"></span>
+          <button class="btn small ghost" id="b-refresh" title="Обновить (U)">↻</button>
+        </div>
+        <div id="list" role="list"></div>
+        <button class="btn more" id="b-more" hidden>Ещё…</button>
+      </section>
+      <section id="view-pane">
+        <div class="pane-head" id="view-head" hidden>
+          <button class="btn small ghost only-mobile" id="b-back">← Назад</button>
+          <button class="btn small" id="b-reply" title="Ответить (R)">↩ Ответить</button>
+          <button class="btn small" id="b-replyall" title="Ответить всем">↩↩ Всем</button>
+          <button class="btn small" id="b-unread" title="Отметить непрочитанным">○ Непрочитано</button>
+          <button class="btn small" id="b-spam" title="В спам / не спам">⚠ В спам</button>
+          <button class="btn small danger" id="b-del" title="Удалить (D)">✕ Удалить</button>
+        </div>
+        <div id="empty" class="empty"><div class="big">n.</div><p>Выбери письмо слева.<br><span class="dim">j / k — вверх-вниз · r — ответить · d — удалить · c — написать</span></p></div>
+        <article id="msg" hidden>
+          <h2 id="m-subj"></h2>
+          <dl class="meta">
+            <dt>От</dt><dd id="m-from"></dd>
+            <dt>Кому</dt><dd id="m-to"></dd>
+            <dt id="m-cc-t">Копия</dt><dd id="m-cc"></dd>
+            <dt>Дата</dt><dd id="m-date"></dd>
+          </dl>
+          <div id="m-atts" class="atts"></div>
+          <div class="modes">
+            <button class="chip on" id="mode-html">HTML</button>
+            <button class="chip" id="mode-text">Текст</button>
+            <button class="chip" id="b-images" hidden>Показать картинки</button>
+          </div>
+          <div id="m-body"></div>
+        </article>
+      </section>
+    </div>
+  </div>
+</div>
+
+<!-- НОВОЕ ПИСЬМО -->
+<div id="compose" class="overlay" hidden>
+  <form class="win win-compose" id="c-form">
+    <div class="titlebar"><span class="title" id="c-title">Новое письмо</span><span class="spacer"></span><button type="button" class="btn small ghost" id="c-close" title="Закрыть (Esc)">✕</button></div>
+    <div class="win-body">
+      <label>Кому<input id="c-to" autocomplete="off" spellcheck="false" placeholder="name@example.com, …"></label>
+      <label>Копия<input id="c-cc" autocomplete="off" spellcheck="false"></label>
+      <label>Тема<input id="c-subj" autocomplete="off"></label>
+      <label class="grow">Текст<textarea id="c-body" spellcheck="true"></textarea></label>
+      <div class="files"><label class="btn small" for="c-files">📎 Прикрепить</label><input id="c-files" type="file" multiple hidden><div id="c-flist"></div></div>
+      <p class="err" id="c-err" role="alert"></p>
+      <div class="row-actions"><span class="dim" id="c-from"></span><span class="spacer"></span><button type="button" class="btn ghost" id="c-cancel">Отмена</button><button class="btn primary" id="c-send" type="submit">Отправить</button></div>
+    </div>
+  </form>
+</div>
+
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="/app.js"></script>
+</body>
+</html>

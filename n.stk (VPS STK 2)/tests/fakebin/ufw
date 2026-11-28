@@ -1,0 +1,43 @@
+#!/usr/bin/env python3
+"""Фейковый ufw для тестов: состояние в $STK_ROOT/.ufw.json."""
+import json, os, sys
+path = os.path.join(os.environ.get("STK_ROOT", "/tmp"), ".ufw.json")
+st = json.load(open(path)) if os.path.exists(path) else {"active": False, "rules": []}
+a = sys.argv[1:]
+def save(): json.dump(st, open(path, "w"))
+def norm(spec):
+    spec = spec.replace("/any", "")
+    return spec
+if a[:2] == ["status", "numbered"]:
+    print("Status: " + ("active" if st["active"] else "inactive"))
+    if st["active"]:
+        print("\n     To                         Action      From\n     --                         ------      ----")
+        for i, r in enumerate(st["rules"], 1):
+            to = r["to"] + (" (v6)" if r["v6"] else "")
+            frm = r["from"] + (" (v6)" if r["v6"] else "")
+            print(f"[{i:2}] {to:<26} {r['action']} IN      {frm}")
+elif a[:2] == ["status", "verbose"]:
+    print("Status: " + ("active" if st["active"] else "inactive") + "\nDefault: deny (incoming), allow (outgoing), disabled (routed)")
+elif a and a[0] in ("allow", "deny", "limit"):
+    act = a[0].upper()
+    if len(a) > 1 and a[1] == "from":
+        src, port = a[2], a[a.index("port") + 1]
+        proto = a[a.index("proto") + 1] if "proto" in a else None
+        st["rules"].append({"to": port + ("/" + proto if proto else ""), "action": act, "from": src, "v6": False})
+    else:
+        to = norm(a[1])
+        st["rules"] += [{"to": to, "action": act, "from": "Anywhere", "v6": False}, {"to": to, "action": act, "from": "Anywhere", "v6": True}]
+    save(); print("Rule added")
+elif a[:2] == ["--force", "delete"]:
+    if a[2].isdigit():
+        del st["rules"][int(a[2]) - 1]
+    else:
+        act, to = a[2].upper(), a[3]
+        st["rules"] = [r for r in st["rules"] if not (r["action"] == act and r["to"] == to and r["from"] == "Anywhere")]
+    save(); print("Rule deleted")
+elif a[:2] == ["--force", "enable"]:
+    st["active"] = True; save(); print("Firewall is active")
+elif a == ["disable"]:
+    st["active"] = False; save(); print("Firewall stopped")
+else:
+    sys.exit(1)

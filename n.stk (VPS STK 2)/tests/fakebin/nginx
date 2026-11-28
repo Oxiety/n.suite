@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Фейковый nginx для тестов: проверяет баланс фигурных скобок и наличие listen/server_name.
+if [[ "${1:-}" == "-v" ]]; then echo "nginx version: nginx/1.24.0 (Ubuntu)" >&2; exit 0; fi
+if [[ "${1:-}" == "-t" ]]; then
+  conf=""
+  if [[ "${2:-}" == "-c" ]]; then conf="$3"; fi
+  files=()
+  if [[ -n "$conf" ]]; then files+=("$conf" "$(sed -n 's/^ *include \(.*\);$/\1/p' "$conf")")
+  else for f in "$STK_ROOT"/etc/nginx/sites-enabled/*; do [[ -e "$f" ]] && files+=("$f"); done; fi
+  for f in "${files[@]}"; do
+    [[ -f "$f" ]] || continue
+    o=$(tr -cd '{' < "$f" | wc -c); c=$(tr -cd '}' < "$f" | wc -c)
+    if [[ "$o" != "$c" ]] || grep -q 'BROKEN_DIRECTIVE' "$f"; then
+      echo "nginx: [emerg] unexpected end of file or unknown directive in $f:1" >&2
+      echo "nginx: configuration file /etc/nginx/nginx.conf test failed" >&2
+      exit 1
+    fi
+  done
+  echo "nginx: the configuration file /etc/nginx/nginx.conf syntax is ok" >&2
+  echo "nginx: configuration file /etc/nginx/nginx.conf test is successful" >&2
+  exit 0
+fi
+exit 0

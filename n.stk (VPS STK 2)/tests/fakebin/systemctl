@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+state="$STK_ROOT/.nginx-active"
+case "$1 $2" in
+  "is-active nginx") if [[ -f "$state" ]]; then echo active; exit 0; else echo inactive; exit 3; fi ;;
+  "reload nginx") [[ -f "$state" ]] || { echo "nginx not running" >&2; exit 1; }; echo reload >> "$STK_ROOT/.reloads"; exit 0 ;;
+  "start nginx"|"restart nginx") touch "$state"; exit 0 ;;
+  "stop nginx") rm -f "$state"; exit 0 ;;
+esac
+exit 0

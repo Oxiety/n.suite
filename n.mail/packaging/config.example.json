@@ -1,0 +1,19 @@
+{
+  "domain": "northling.space",
+  "from_name": "",
+  "imap_host": "127.0.0.1",
+  "imap_port": 993,
+  "imap_ssl": true,
+  "imap_verify": false,
+  "smtp_host": "127.0.0.1",
+  "smtp_port": 587,
+  "smtp_starttls": true,
+  "smtp_verify": false,
+  "allowed_users": ["northling"],
+  "listen_host": "127.0.0.1",
+  "listen_port": 8090,
+  "secure_cookie": true,
+  "session_hours": 12,
+  "page_size": 50,
+  "max_attachment_mb": 20
+}

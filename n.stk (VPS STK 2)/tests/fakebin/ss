@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+cat "$STK_ROOT/.ss" 2>/dev/null
+exit 0
