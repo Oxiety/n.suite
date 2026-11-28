@@ -53,7 +53,7 @@ class Env(unittest.TestCase):
 
 class ManifestTests(Env):
     def test_resolve_puts_dependencies_first_and_dedupes(self):
-        self.assertEqual(suite.resolve(["mail", "bots"]), ["ui", "mail", "bots"])
+        self.assertEqual(suite.resolve(["mail", "bots"]), ["ui", "mail", "proxy", "bots"])
         self.assertEqual(suite.resolve(["mail", "mail"]), ["ui", "mail"])
         with self.assertRaises(KeyError):
             suite.resolve(["nope"])
@@ -121,7 +121,7 @@ class PlanTests(Env):
 
     def test_needed_dirs_for_partial_download(self):
         self.assertEqual(installer.needed_dirs(["mail"]), ["n.ui", "n.core", "n.mail"])
-        self.assertEqual(installer.needed_dirs(["bots", "stk"]), ["n.ui", "n.core", "n.bots", "n.stk"])
+        self.assertEqual(installer.needed_dirs(["bots", "stk"]), ["n.ui", "n.core", "n.proxy", "n.bots", "n.stk"])
 
 
 class RunTests(Env):

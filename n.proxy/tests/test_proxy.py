@@ -13,9 +13,10 @@ from nproxy.proxy import ProxyConfig, ProxyError, build_opener, load_config, pro
 class ProxyTests(unittest.TestCase):
     def test_disabled_opener_bypasses_environment(self):
         opener = build_opener(ProxyConfig())
+        # Пустой ProxyHandler({}) не регистрируется в opener (у него нет *_open методов), но и дефолтный
+        # ProxyHandler, читающий http(s)_proxy из окружения, из-за него не добавляется — это и нужно.
         handlers = [h for h in opener.handlers if isinstance(h, ProxyHandler)]
-        self.assertTrue(handlers)
-        self.assertEqual(handlers[0].proxies, {})
+        self.assertEqual([h.proxies for h in handlers if h.proxies], [])
 
     def test_proxy_url_quotes_credentials(self):
         cfg = ProxyConfig(True, "127.0.0.1", 8080, "user@name", "p:a/ss")

@@ -31,15 +31,16 @@ SPECS: List[Spec] = [
         Field("disk_percent", "Порог диска, %", "90"),
         Field("mem_percent", "Порог памяти, %", "92"),
         Field("load_per_cpu", "Порог нагрузки на ядро", "2.0")], True),
-    Spec("music", "n.music", "Обложки и тексты песен. Аудио — заглушка.", [
+    Spec("music", "n.music", "Обложки, ссылки на тексты и скачивание треков (yt-dlp).", [
         Field("country", "Страна каталога (ru, us…)", "ru"),
         Field("musixmatch_key", "Ключ Musixmatch (необязательно)", "", True, "для коротких фрагментов текста")]),
-    Spec("northling", "northling.space", "Загрузка файлов в репозиторий сайта через GitHub.", [
-        Field("github_token", "GitHub-токен (repo contents: write)", "", True),
+    Spec("northling", "northling.space", "Заливка артов, фоток и музыки на сайт без админки.", [
+        Field("github_token", "GitHub-токен (Contents: read and write)", "", True),
         Field("repo", "Репозиторий", "Oxiety/northling"),
         Field("branch", "Ветка", "main"),
-        Field("upload_dir", "Папка загрузок", "img/uploads"),
-        Field("site_url", "Адрес сайта", "https://northling.space")]),
+        Field("site_url", "Адрес сайта", "https://northling.space"),
+        Field("new_first", "Новые сверху? (yes/no)", "no", False, "no — в конец списка, как в админке"),
+        Field("tz", "Часовой пояс для дат", "Europe/Vilnius")]),
 ]
 
 
