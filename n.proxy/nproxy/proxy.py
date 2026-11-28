@@ -108,14 +108,25 @@ def build_opener(config: Optional[ProxyConfig] = None) -> urllib.request.OpenerD
     )
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 def test_proxy(config: Optional[ProxyConfig] = None, timeout: float = 15) -> str:
     cfg = config if config is not None else load_config()
     if not cfg.enabled:
         raise ProxyError("Прокси отключён")
-    opener = build_opener(cfg)
+    base = build_opener(cfg)
+    proxy_handlers = [h for h in base.handlers if isinstance(h, urllib.request.ProxyHandler)]
+    opener = urllib.request.build_opener(*(proxy_handlers + [_NoRedirect()]))
     try:
         with opener.open("https://api.telegram.org", timeout=timeout) as response:
             return f"Telegram ответил: HTTP {response.status}"
+    except urllib.error.HTTPError as exc:
+        if exc.code in (301, 302, 303, 307, 308):
+            return f"Telegram доступен через прокси: HTTP {exc.code}"
+        raise ProxyError(f"Telegram вернул HTTP {exc.code}") from exc
     except (urllib.error.URLError, OSError) as exc:
         reason = getattr(exc, "reason", exc)
         raise ProxyError(f"Не удалось подключиться через прокси: {reason}") from exc
