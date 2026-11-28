@@ -1,0 +1,36 @@
+{
+  "suite": "n.suite",
+  "components": {
+    "ui": {
+      "title": "n.ui", "kind": "lib", "dir": "n.ui", "pkg": "nui", "pkgpath": "n.ui/nui",
+      "desc": "Общая библиотека: интерфейс и связь программ набора (кладётся внутрь каждой программы)",
+      "requires": []
+    },
+    "core": {
+      "title": "n.suite", "kind": "app", "dir": "n.core", "pkg": "nsuite", "pkgpath": "n.core/nsuite",
+      "desc": "Менеджер набора: установка, статус, обновление и удаление программ",
+      "base": "/opt/n-core", "bins": ["nsuite"], "units": [],
+      "requires": ["ui"]
+    },
+    "stk": {
+      "title": "n. VPS STK", "kind": "app", "dir": "n.stk", "pkg": "stk", "pkgpath": "n.stk/stk",
+      "desc": "Пульт управления сервером: nginx, службы, порты, бэкапы, файрвол",
+      "base": "/opt/n-vps-stk", "bins": ["stk", "dummy-nginx"], "units": [],
+      "requires": ["ui"]
+    },
+    "mail": {
+      "title": "n. mail", "kind": "app", "dir": "n.mail", "pkg": "nmail", "pkgpath": "n.mail/nmail",
+      "desc": "Почтовый клиент (терминал + веб) поверх Postfix/Dovecot",
+      "base": "/opt/n-mail", "bins": ["nmail"], "units": ["n-mail.service"],
+      "requires": ["ui"],
+      "options": {"no-service": {"title": "только терминальный клиент, без веб-службы", "args": ["--no-service"]}}
+    },
+    "bots": {
+      "title": "n.bots", "kind": "app", "dir": "n.bots", "pkg": "nbots", "pkgpath": "n.bots/n-bots/nbots",
+      "desc": "Telegram-боты: Сторож, n.music, загрузка файлов на сайт",
+      "base": "/opt/n-suite", "bins": ["nbots"],
+      "units": ["n-bot@sentinel.service", "n-bot@music.service", "n-bot@northling.service"],
+      "requires": ["ui"]
+    }
+  }
+}
