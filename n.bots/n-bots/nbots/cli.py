@@ -44,7 +44,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             with ui.Term() as term:
                 manager.configure_proxy(term, disable=len(argv) > 1 and argv[1] == "off")
         except ui.NotInteractive as exc:
-            sys.stderr.write(str(exc) + "\\n")
+            sys.stderr.write(str(exc) + "\n")
             return 2
         except (KeyboardInterrupt, EOFError):
             pass
