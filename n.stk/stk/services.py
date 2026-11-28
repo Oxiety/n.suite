@@ -4,9 +4,10 @@ from __future__ import annotations
 import subprocess
 from typing import Any, Dict, List
 
-from . import core, ui
+from . import core
+from nui import term as ui
 from .core import run
-from .ui import Act, C, Col, Term, confirm, dot, list_view, message, pager, spinner, st
+from nui.term import Act, C, Col, Term, confirm, dot, list_view, message, pager, spinner, st
 
 PROTECTED = {"ssh", "sshd", "ssh.socket", "dbus", "systemd-networkd", "systemd-resolved", "NetworkManager",
              "networking", "systemd-logind"}

@@ -9,8 +9,9 @@ import subprocess
 import time
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from .. import core, ui
-from ..ui import Act, C, Col, G, Term, box, confirm, dot, kv, list_view, menu, message, pager, prompt_text, spinner, st
+from .. import core
+from nui import term as ui
+from nui.term import Act, C, Col, G, Term, box, confirm, dot, kv, list_view, menu, message, pager, prompt_text, spinner, st
 from . import engine as E
 from .engine import Site
 

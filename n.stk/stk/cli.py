@@ -5,7 +5,8 @@ import argparse
 import sys
 from typing import List, Optional
 
-from . import PRODUCT, __version__, core, ui
+from . import PRODUCT, __version__, core
+from nui import term as ui
 
 HELP = f"""\
 {PRODUCT} — пульт управления VPS.
@@ -31,6 +32,7 @@ HELP = f"""\
 
 def main(argv: Optional[List[str]] = None) -> int:
     argv = core.consume_mode_flags(list(sys.argv[1:] if argv is None else argv))
+    core.setup_ui()
     cmd = argv[0] if argv else "menu"
     if cmd in ("-h", "--help", "help"):
         print(HELP)
@@ -124,7 +126,7 @@ def selftest() -> int:
         print(("[ OK ] " if good else "[FAIL] ") + text)
 
     line(sys.version_info >= (3, 10), f"Python {sys.version.split()[0]} (нужен 3.10+)")
-    mods = ["core", "ui", "dash", "sysinfo", "services", "ports", "logs", "dockertool", "backups", "updates",
+    mods = ["core", "dash", "sysinfo", "services", "ports", "logs", "dockertool", "backups", "updates",
             "scripts", "doctor", "firewall", "app", "nginx.engine", "nginx.tui", "nginx.cli"]
     import importlib
     for m in mods:
@@ -133,6 +135,11 @@ def selftest() -> int:
         except Exception as exc:  # noqa: BLE001
             line(False, f"модуль {m}: {exc}")
     line(True, f"модули загружены ({len(mods)})")
+    try:
+        import nui
+        line(True, f"n.ui {nui.__version__}")
+    except Exception as exc:  # noqa: BLE001
+        line(False, f"библиотека n.ui: {exc}")
     for tool in ("systemctl", "ss", "tar", "journalctl"):
         print(("[ OK ] " if core.have(tool) else "[ !! ] ") + f"утилита {tool}" + ("" if core.have(tool) else " — не найдена, часть разделов будет ограничена"))
     print("nginx:", "найден" if core.have("nginx") else "не найден (нужен для dummy-nginx: sudo apt install nginx)")

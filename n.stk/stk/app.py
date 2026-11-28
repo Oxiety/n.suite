@@ -3,10 +3,11 @@ from __future__ import annotations
 
 import subprocess
 
-from . import __version__, core, dash, ui
+from . import __version__, core, dash
+from nui import term as ui
 from . import backups, doctor, dockertool, firewall, logs, ports, scripts, services, updates
 from .nginx import tui as nginx_tui
-from .ui import C, G, Term, menu, message, st
+from nui.term import C, G, Term, menu, message, st
 
 MAIN = [
     ("1", "Панель состояния", "ресурсы, диски, службы — вживую"),

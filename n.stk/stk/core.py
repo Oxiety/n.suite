@@ -282,3 +282,9 @@ def legacy_installed() -> bool:
 
 def version_string() -> str:
     return f"n. VPS STK {__version__}"
+
+
+def setup_ui() -> None:
+    """Сообщает общему движку n.ui имя программы, версию и откуда читать ui.mode / ui.mouse."""
+    from nui import term
+    term.configure("VPS STK 2", __version__, "Simple ToolKit", config_loader=load_config)

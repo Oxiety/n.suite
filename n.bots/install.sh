@@ -23,8 +23,12 @@ PY
 
 say "Устанавливаю n.suite $VERSION"
 mkdir -p "$REL" "$BIN" "$CONF/bots" "$UNITDIR"
+# n.ui — общая библиотека интерфейса: из репозитория (../n.ui) или из собранного пакета (./nui)
+NUI_SRC=""
+for c in "$SRC/n-ui/nui" "$SRC/../n.ui/nui"; do [[ -d "$c" ]] && { NUI_SRC="$c"; break; }; done
+[[ -n "$NUI_SRC" ]] || die "Не найдена библиотека n.ui (ожидалась рядом: ../n.ui/nui)."
 rm -rf "$REL/nui" "$REL/nbots"
-cp -r "$SRC/n-ui/nui" "$SRC/n-bots/nbots" "$REL/"
+cp -r "$NUI_SRC" "$SRC/n-bots/nbots" "$REL/"
 find "$REL" -name __pycache__ -prune -exec rm -rf {} +
 
 # Самопроверка до переключения current

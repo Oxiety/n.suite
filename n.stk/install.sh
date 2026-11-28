@@ -53,7 +53,12 @@ PY
 say "Копирую файлы в $REL"
 mkdir -p "$BASE/releases"
 rm -rf "$REL.new"; mkdir -p "$REL.new"
+# n.ui — общая библиотека интерфейса: из репозитория (../n.ui) или из собранного пакета (./nui)
+NUI_SRC=""
+for c in "$ROOT/nui" "$ROOT/../n.ui/nui"; do [[ -d "$c" ]] && { NUI_SRC="$c"; break; }; done
+[[ -n "$NUI_SRC" ]] || die "Не найдена библиотека n.ui (ожидалась рядом: ../n.ui/nui)."
 cp -a "$ROOT/stk" "$REL.new/stk"
+cp -a "$NUI_SRC" "$REL.new/nui"
 cp -a "$ROOT/README.md" "$ROOT/CHANGELOG.md" "$REL.new/" 2>/dev/null || true
 find "$REL.new" -name '__pycache__' -prune -exec rm -rf {} +
 chown -R root:root "$REL.new"; chmod -R go-w,a+rX "$REL.new"

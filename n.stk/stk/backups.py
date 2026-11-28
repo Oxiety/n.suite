@@ -7,9 +7,10 @@ import re
 import time
 from typing import Any, Dict, List, Optional, Tuple
 
-from . import core, ui
+from . import core
+from nui import term as ui
 from .core import P, run
-from .ui import Act, C, Col, Term, confirm, list_view, message, pager, prompt_text, spinner, st, menu
+from nui.term import Act, C, Col, Term, confirm, list_view, message, pager, prompt_text, spinner, st, menu
 
 
 def profiles() -> Dict[str, Dict[str, Any]]:

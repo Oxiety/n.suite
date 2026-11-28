@@ -5,8 +5,9 @@ import time
 from collections import deque
 from typing import Deque, List, Optional
 
-from . import core, sysinfo as S, ui
-from .ui import C, G, box, dot, gauge, hjoin, kv, pad, spark, st, vlen
+from . import core, sysinfo as S
+from nui import term as ui
+from nui.term import C, G, box, dot, gauge, hjoin, kv, pad, spark, st, vlen
 
 
 class Snapshot:

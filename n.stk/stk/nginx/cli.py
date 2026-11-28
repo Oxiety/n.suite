@@ -7,7 +7,8 @@ import os
 import sys
 from typing import List, Optional
 
-from .. import PRODUCT, __version__, core, ui
+from .. import PRODUCT, __version__, core
+from nui import term as ui
 from . import engine as E
 
 HELP_EPILOG = """\
@@ -93,11 +94,12 @@ def _report(out: E.Outcome) -> int:
 
 def main(argv: Optional[List[str]] = None) -> int:
     argv = core.consume_mode_flags(list(sys.argv[1:] if argv is None else argv))
+    core.setup_ui()
     ap = build_parser()
     args = ap.parse_args(argv)
     if args.cmd is None:
         core.ensure_root(["stk.nginx"] + argv)
-        from .. import ui as U
+        from nui import term as U
         from . import tui
         try:
             with U.Term() as term:

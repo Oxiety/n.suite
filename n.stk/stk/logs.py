@@ -4,10 +4,11 @@ from __future__ import annotations
 import subprocess
 from typing import Callable, List, Tuple
 
-from . import core, ui
+from . import core
+from nui import term as ui
 from .core import P, run
 from .nginx.tui import tail_lines
-from .ui import C, Term, menu, pager, st
+from nui.term import C, Term, menu, pager, st
 
 # (ключ, название, описание, функция чтения, команда слежения)
 def _journal(unit: str) -> Callable[[], List[str]]:

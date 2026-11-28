@@ -8,8 +8,9 @@ import tempfile
 import time
 from typing import Any, Dict, List
 
-from . import core, ui
-from .ui import Act, C, Col, Term, confirm, list_view, message, pager, prompt_text, st
+from . import core
+from nui import term as ui
+from nui.term import Act, C, Col, Term, confirm, list_view, message, pager, prompt_text, st
 
 TEMPLATE = """#!/usr/bin/env bash
 # desc: {desc}

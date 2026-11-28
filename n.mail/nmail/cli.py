@@ -49,11 +49,11 @@ def selftest() -> int:
         except SyntaxError as exc:
             print(f"  ошибка в {p.name}: {exc}")
             bad += 1
-    for name in ("config", "mailcore", "sanitize", "web", "ui", "tui"):
+    for name in ("nui.term", "nmail.config", "nmail.mailcore", "nmail.sanitize", "nmail.web", "nmail.tui"):
         try:
-            importlib.import_module(f"nmail.{name}")
+            importlib.import_module(name)
         except Exception as exc:  # noqa: BLE001
-            print(f"  не импортируется nmail.{name}: {exc}")
+            print(f"  не импортируется {name}: {exc}")
             bad += 1
     for f in ("index.html", "app.css", "app.js", "favicon.svg"):
         if not (root / "webui" / f).is_file():
@@ -85,7 +85,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         return web.serve(config.load(web=True))
     cfg = config.load()
     if cmd == "tui":
-        from . import ui, tui
+        from nui import term as ui
+        from . import tui
+        ui.configure("mail", __version__, "почтовый клиент", config_loader=lambda: cfg)
         try:
             term = ui.Term()
         except ui.NotInteractive as exc:

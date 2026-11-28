@@ -4,10 +4,11 @@ from __future__ import annotations
 import os
 from typing import Any, Dict, List
 
-from . import core, ui
+from . import core
+from nui import term as ui
 from .core import run
 from .nginx import engine as E
-from .ui import Act, C, Col, Term, list_view, pager, st
+from nui.term import Act, C, Col, Term, list_view, pager, st
 
 REMINDER = ("Публичная доступность также зависит от Security Groups Yandex Cloud и файрвола. "
             "Не открывай внутренние порты приложений (например, 3000/8080) наружу без причины.")
@@ -114,7 +115,7 @@ def projects_lines() -> List[str]:
 
 
 def run_disks(term: Term) -> None:
-    from .ui import menu
+    from nui.term import menu
     with term.section("Диски и проекты"):
         while True:
             r = menu(term, "Диски и проекты", [("d", "Диски и место", "заполнение и крупные каталоги"),

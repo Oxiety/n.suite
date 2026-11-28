@@ -5,9 +5,10 @@ import json
 import subprocess
 from typing import Any, Dict, List
 
-from . import core, ui
+from . import core
+from nui import term as ui
 from .core import run
-from .ui import Act, C, Col, Term, confirm, list_view, message, pager, spinner, st
+from nui.term import Act, C, Col, Term, confirm, list_view, message, pager, spinner, st
 
 
 def containers() -> List[Dict[str, Any]]:

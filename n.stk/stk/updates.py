@@ -5,9 +5,10 @@ import os
 import subprocess
 from typing import List, Optional
 
-from . import core, ui, sysinfo as S
+from . import core, sysinfo as S
+from nui import term as ui
 from .core import run
-from .ui import C, Term, confirm, menu, message, pager, spinner, st
+from nui.term import C, Term, confirm, menu, message, pager, spinner, st
 
 
 def pending() -> List[str]:

@@ -9,9 +9,10 @@ import ipaddress
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
-from . import core, ui
+from . import core
+from nui import term as ui
 from .core import run
-from .ui import Act, C, Col, G, Term, confirm, list_view, menu, message, pager, prompt_text, spinner, st
+from nui.term import Act, C, Col, G, Term, confirm, list_view, menu, message, pager, prompt_text, spinner, st
 
 RULE_RE = re.compile(r"^\[\s*(\d+)\]\s+(.+?)\s{2,}(ALLOW|DENY|REJECT|LIMIT)(?:\s+(IN|OUT|FWD))?\s{2,}(.+?)\s*$")
 ACTIONS = {"ALLOW": "разрешить", "DENY": "блокировать", "REJECT": "отклонить", "LIMIT": "ограничить"}

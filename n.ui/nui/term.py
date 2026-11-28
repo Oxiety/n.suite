@@ -23,6 +23,12 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
 
 from . import __version__
 
+
+def _env(name: str) -> str:
+    """Переменная окружения интерфейса: NUI_<имя> (общая для n.suite), для совместимости — STK_<имя>."""
+    return os.environ.get("NUI_" + name) or os.environ.get("STK_" + name, "")
+
+
 # ── настройка приложением: имя в шапке, версия, загрузчик конфига (для режима экрана) ──
 APP_NAME = "n.suite"
 APP_TAGLINE = ""
@@ -56,7 +62,7 @@ def _detect_color() -> bool:
 
 
 def _detect_unicode() -> bool:
-    if os.environ.get("STK_ASCII"):
+    if _env("ASCII"):
         return False
     enc = (sys.stdout.encoding or "").lower()
     return "utf" in enc
@@ -64,7 +70,7 @@ def _detect_unicode() -> bool:
 
 COLOR = _detect_color()
 UNICODE = _detect_unicode()
-TRUECOLOR = bool(os.environ.get("STK_TRUECOLOR")) or any(
+TRUECOLOR = bool(_env("TRUECOLOR")) or any(
     x in os.environ.get("COLORTERM", "").lower() for x in ("truecolor", "24bit")
 )
 
@@ -84,7 +90,7 @@ MODE_TITLES = {"auto": "авто", "mobile": "мобильный", "desktop": "�
 def init_mode() -> None:
     """Режим берём из STK_MODE, иначе из config.json (ui.mode)."""
     global MODE
-    m = os.environ.get("STK_MODE", "")
+    m = _env("MODE")
     if m not in MODES:
         m = _ui_cfg().get("mode", "auto")
     MODE = m if m in MODES else "auto"

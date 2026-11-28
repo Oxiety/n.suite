@@ -5,9 +5,10 @@ import time
 import urllib.request
 from typing import List, Tuple
 
-from . import core, sysinfo as S, ui
+from . import core, sysinfo as S
+from nui import term as ui
 from .core import run
-from .ui import C, G, Term, pager, spinner, st
+from nui.term import C, G, Term, pager, spinner, st
 
 Check = Tuple[str, str, str]  # (level ok|warn|fail|info, title, detail)
 
