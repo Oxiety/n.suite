@@ -1,7 +1,7 @@
 """Реестр ботов: описание, поля настройки, класс."""
 from __future__ import annotations
 
-from typing import Any, Dict, List, Type
+from typing import Any, Dict, List, Optional, Type
 
 from .bot import Bot
 
@@ -12,10 +12,15 @@ class Field:
 
 
 class Spec:
-    def __init__(self, id: str, title: str, desc: str, fields: List[Field], needs_groups: bool = False) -> None:
+    def __init__(self, id: str, title: str, desc: str, fields: List[Field], needs_groups: bool = False,
+                 custom: Optional[Dict[str, Any]] = None) -> None:
         self.id, self.title, self.desc, self.fields, self.needs_groups = id, title, desc, fields, needs_groups
+        self.custom = custom                      # описание своего бота (None — встроенный)
 
     def cls(self) -> Type[Bot]:
+        if self.custom is not None:
+            from . import custom
+            return custom.bot_class(self.custom)
         if self.id == "sentinel":
             from .bots.sentinel import Sentinel
             return Sentinel
@@ -44,8 +49,15 @@ SPECS: List[Spec] = [
 ]
 
 
+def all_specs() -> List[Spec]:
+    """Встроенные боты + свои из /etc/n-suite/custom-bots."""
+    from . import custom
+    extra = [Spec(d["id"], d.get("title", d["id"]), d.get("desc", "Свой бот"), [], False, d) for d in custom.load_defs()]
+    return SPECS + extra
+
+
 def spec(bot_id: str) -> Spec:
-    for s in SPECS:
+    for s in all_specs():
         if s.id == bot_id:
             return s
     raise KeyError(bot_id)
