@@ -8,6 +8,7 @@ from nui import term as ui
 from . import registry
 from .core import BotConfig, TOKEN_RE, UNIT, have, mask, run
 from .tg import Telegram, TgError, TgNetError
+import nproxy
 
 
 # — systemd —
@@ -101,6 +102,41 @@ def configure(term: "ui.Term", row: Optional[Dict[str, Any]]) -> None:
     if ui.confirm(term, ["Запустить бота сейчас и включить автозапуск?"], "Запуск"):
         r = ctl("enable", spec.id)
         ui.message(term, "Готово" if r.ok else "Ошибка", [r.text or "Запущен."], "ok" if r.ok else "err")
+
+
+def configure_proxy(term: "ui.Term", disable: bool = False) -> None:
+    current = nproxy.load_config()
+    if disable:
+        nproxy.save_config(nproxy.ProxyConfig())
+        ui.message(term, "Прокси отключён", ["Все боты снова будут подключаться напрямую."], "ok")
+        return
+    host = ui.prompt_text(term, "HTTP-прокси", "Адрес сервера (без http://)", default=current.host)
+    if host is None or not host.strip():
+        return
+    port = ui.prompt_text(term, "HTTP-прокси", "Порт", default=str(current.port or ""),
+                          validator=lambda v: None if v.isdigit() and 1 <= int(v) <= 65535 else "Порт: число от 1 до 65535")
+    if port is None:
+        return
+    username = ui.prompt_text(term, "Авторизация", "Логин (оставь пустым, если авторизация не нужна)",
+                              default=current.username)
+    if username is None:
+        return
+    password = ui.prompt_text(term, "Авторизация", "Пароль (Enter — оставить прежний)", default="", secret=True)
+    if password is None:
+        return
+    secret = password if password else (current.password if username == current.username else "")
+    cfg = nproxy.ProxyConfig(True, host.strip(), int(port), username.strip(), secret)
+    try:
+        ui.spinner(term, "Проверяю прокси и Telegram…", lambda: nproxy.test_proxy(cfg))
+    except nproxy.ProxyError as exc:
+        if not ui.confirm(term, [str(exc), "Сохранить настройки несмотря на ошибку проверки?"], "Проверка не пройдена"):
+            return
+    try:
+        nproxy.save_config(cfg)
+    except (OSError, nproxy.ProxyError) as exc:
+        ui.message(term, "Не удалось сохранить прокси", [str(exc)], "err")
+        return
+    ui.message(term, "Прокси сохранён", ["Настройка общая для всех Telegram-ботов.", "Перезапусти ботов: sudo nbots restart ID"], "ok")
 
 
 def _known_ids() -> str:
