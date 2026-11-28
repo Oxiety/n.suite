@@ -104,11 +104,21 @@ def configure(term: "ui.Term", row: Optional[Dict[str, Any]]) -> None:
         ui.message(term, "Готово" if r.ok else "Ошибка", [r.text or "Запущен."], "ok" if r.ok else "err")
 
 
+def _restart_active_bots() -> List[str]:
+    restarted: List[str] = []
+    for spec in registry.SPECS:
+        if status(spec.id)["active"] == "active":
+            result = ctl("restart", spec.id)
+            restarted.append(f"{spec.id}: {'перезапущен' if result.ok else 'ошибка'}")
+    return restarted
+
+
 def configure_proxy(term: "ui.Term", disable: bool = False) -> None:
     current = nproxy.load_config()
     if disable:
         nproxy.save_config(nproxy.ProxyConfig())
-        ui.message(term, "Прокси отключён", ["Все боты снова будут подключаться напрямую."], "ok")
+        restarted = _restart_active_bots()
+        ui.message(term, "Прокси отключён", ["Все боты снова будут подключаться напрямую."] + restarted, "ok")
         return
     host = ui.prompt_text(term, "HTTP-прокси", "Адрес сервера (без http://)", default=current.host)
     if host is None or not host.strip():
@@ -136,7 +146,8 @@ def configure_proxy(term: "ui.Term", disable: bool = False) -> None:
     except (OSError, nproxy.ProxyError) as exc:
         ui.message(term, "Не удалось сохранить прокси", [str(exc)], "err")
         return
-    ui.message(term, "Прокси сохранён", ["Настройка общая для всех Telegram-ботов.", "Перезапусти ботов: sudo nbots restart ID"], "ok")
+    restarted = _restart_active_bots()
+    ui.message(term, "Прокси сохранён", ["Настройка общая для всех Telegram-ботов."] + (restarted or ["Активных ботов нет; новые запуски уже будут использовать прокси."]), "ok")
 
 
 def _known_ids() -> str:
