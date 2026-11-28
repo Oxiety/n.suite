@@ -68,7 +68,7 @@ def configure(term: "ui.Term", row: Optional[Dict[str, Any]]) -> None:
     data.setdefault("options", {})
     if spec.id == "sentinel" or True:
         tok = ui.prompt_text(term, f"{spec.title}: токен бота", "Токен от @BotFather" + (f" (сейчас {mask(cfg.token)}, Enter — оставить)" if cfg.token else ""),
-                             default="", secret=True,
+                             default="", secret=True, allow_empty=bool(cfg.token),   # Enter = оставить текущий токен
                              validator=lambda v: None if (not v and cfg.token) or TOKEN_RE.match(v.strip()) else "Токен выглядит неверно (формат 123456789:AA…)")
         if tok is None:
             return
@@ -92,7 +92,8 @@ def configure(term: "ui.Term", row: Optional[Dict[str, Any]]) -> None:
         label = f.label + (f" — {f.hint}" if f.hint else "")
         if f.secret and cur:
             label += f" (сейчас {mask(cur)}, Enter — оставить)"
-        v = ui.prompt_text(term, spec.title, label, default="" if f.secret else cur, secret=f.secret)
+        # пусто допустимо всегда: у секретов это «оставить как есть», у необязательных полей — «не задано»
+        v = ui.prompt_text(term, spec.title, label, default="" if f.secret else cur, secret=f.secret, allow_empty=True)
         if v is None:
             return
         if v.strip() or not f.secret:
@@ -128,10 +129,11 @@ def configure_proxy(term: "ui.Term", disable: bool = False) -> None:
     if port is None:
         return
     username = ui.prompt_text(term, "Авторизация", "Логин (оставь пустым, если авторизация не нужна)",
-                              default=current.username)
+                              default=current.username, allow_empty=True)
     if username is None:
         return
-    password = ui.prompt_text(term, "Авторизация", "Пароль (Enter — оставить прежний)", default="", secret=True)
+    password = ui.prompt_text(term, "Авторизация", "Пароль (Enter — оставить прежний)", default="", secret=True,
+                               allow_empty=True)
     if password is None:
         return
     secret = password if password else (current.password if username == current.username else "")

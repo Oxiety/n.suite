@@ -357,5 +357,61 @@ class T(unittest.TestCase):
         self.assertEqual(oct(os.stat(c.path).st_mode)[-3:], "640")
 
 
+class ManagerPromptTests(unittest.TestCase):
+    """Регрессия: Enter на уже заполненном поле (токен, ключ) не должен требовать ввести значение заново."""
+
+    def run_configure(self, bot_id, existing):
+        from nbots import manager
+        calls = []
+
+        def fake_prompt(term, title, label, default="", validator=None, hint="", context=(), allow_empty=False, secret=False, **kw):
+            calls.append((label, allow_empty, secret))
+            v = "" if secret else default            # Enter: у секрета поле пустое, у обычного — подставлено значение по умолчанию
+            if not v and not allow_empty:
+                raise AssertionError(f"поле «{label}» не принимает пустой ввод")
+            if validator and validator(v):
+                raise AssertionError(f"валидатор отклонил Enter в «{label}»: {validator(v)}")
+            return v
+
+        old = (manager.ui.prompt_text, manager.ui.spinner, manager.ui.message, manager.ui.confirm)
+        manager.ui.prompt_text = fake_prompt
+        manager.ui.spinner = lambda term, text, fn: {"username": "tbot"}
+        manager.ui.message = lambda *a, **k: None
+        manager.ui.confirm = lambda *a, **k: False
+        try:
+            core.BotConfig(bot_id, existing).save()
+            manager.configure(None, {"id": bot_id})
+            return core.BotConfig.load(bot_id), calls
+        finally:
+            manager.ui.prompt_text, manager.ui.spinner, manager.ui.message, manager.ui.confirm = old
+
+    def test_enter_keeps_existing_token_and_secrets(self):
+        tok = "1234567:" + "A" * 35
+        cfg, calls = self.run_configure("northling", {"token": tok, "allowed_ids": [42],
+                                                      "options": {"github_token": "ghp_keepme_12345", "repo": "Oxiety/northling"}})
+        self.assertEqual(cfg.token, tok)
+        self.assertEqual(cfg.opt("github_token"), "ghp_keepme_12345")
+        self.assertEqual(cfg.allowed_ids, [42])
+        self.assertTrue(all(a for _, a, sec in calls if sec))      # все секретные поля принимают Enter
+
+    def test_optional_secret_can_stay_empty_on_first_setup(self):
+        tok = "1234567:" + "B" * 35
+        cfg, _ = self.run_configure("music", {"token": tok, "allowed_ids": [42], "options": {}})
+        self.assertEqual(cfg.opt("musixmatch_key", ""), "")      # необязательный ключ: Enter = «не задано»
+
+    def test_first_token_still_required(self):
+        from nbots import manager
+        seen = {}
+        def fake_prompt(term, title, label, default="", validator=None, hint="", context=(), allow_empty=False, secret=False, **kw):
+            seen["allow_empty"], seen["bad"] = allow_empty, validator("") if validator else None
+            return None                                           # Esc
+        old = manager.ui.prompt_text; manager.ui.prompt_text = fake_prompt
+        try:
+            core.BotConfig("sentinel", {}).save(); manager.configure(None, {"id": "sentinel"})
+        finally:
+            manager.ui.prompt_text = old
+        self.assertFalse(seen["allow_empty"]); self.assertTrue(seen["bad"])    # без токена пустой ввод по-прежнему нельзя
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)
