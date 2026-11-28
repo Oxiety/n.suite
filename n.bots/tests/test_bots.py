@@ -3,7 +3,7 @@ import base64, json, os, re, sys, tempfile, threading, unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path[:0] = [os.path.join(HERE, "..", "n-bots"), os.path.join(HERE, "..", "n-ui")]
+sys.path[:0] = [os.path.join(HERE, "..", "n-bots"), os.path.join(HERE, "..", "n-ui"), os.path.join(HERE, "..", "..", "n.proxy")]
 ROOT = tempfile.mkdtemp()
 os.environ["NBOTS_ROOT"] = ROOT
 
