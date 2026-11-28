@@ -11,9 +11,11 @@ from nproxy.proxy import ProxyConfig, ProxyError, build_opener, load_config, pro
 
 
 class ProxyTests(unittest.TestCase):
-    def test_disabled_opener(self):
+    def test_disabled_opener_bypasses_environment(self):
         opener = build_opener(ProxyConfig())
-        self.assertIsNotNone(opener)
+        handlers = [h for h in opener.handlers if isinstance(h, ProxyHandler)]
+        self.assertTrue(handlers)
+        self.assertEqual(handlers[0].proxies, {})
 
     def test_proxy_url_quotes_credentials(self):
         cfg = ProxyConfig(True, "127.0.0.1", 8080, "user@name", "p:a/ss")
