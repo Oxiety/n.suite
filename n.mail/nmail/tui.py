@@ -11,9 +11,10 @@ import time
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from . import config as cfgmod
-from . import mailcore, ui
+from . import mailcore
+from nui import term as ui
 from .mailcore import Attachment, AuthError, Mail, MailError, Parsed
-from .ui import C, G, Term, box, clip, confirm, frame, hjoin, hk, kv, menu, message, pad, prompt_text, rule, spinner, st, vlen, wrap
+from nui.term import C, G, Term, box, clip, confirm, frame, hjoin, hk, kv, menu, message, pad, prompt_text, rule, spinner, st, vlen, wrap
 
 _CTRL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f‪-‮⁦-⁩]")
 

@@ -6,5 +6,5 @@
     with ui.Term() as t:
         ui.menu(t, "Главное меню", [("a", "Пункт", "описание")])
 """
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 from . import term  # noqa: E402,F401

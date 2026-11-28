@@ -104,10 +104,25 @@ def _apply(cfg: Dict[str, Any], over: Dict[str, Any]) -> None:
                 cfg[k] = [str(x) for x in v]
 
 
+def _apply_suite(cfg: Dict[str, Any]) -> None:
+    """Общий конфиг набора (/etc/n-suite/config.json): домен и администратор — значения по умолчанию.
+    Свой конфиг n.mail (/etc/n-mail, ~/.config/nmail) всегда сильнее."""
+    try:
+        from nui import suite
+        shared = suite.config()
+    except Exception:  # noqa: BLE001
+        return
+    if isinstance(shared.get("domain"), str) and shared["domain"].strip():
+        cfg["domain"] = shared["domain"].strip()
+    if isinstance(shared.get("admin"), str) and shared["admin"].strip():
+        cfg["allowed_users"] = [shared["admin"].strip()]
+
+
 def load(web: bool = False) -> Dict[str, Any]:
     """web=True — личный toml не читаем (у службы нет домашнего каталога)."""
     cfg: Dict[str, Any] = json.loads(json.dumps(DEFAULTS))
     cfg["_errors"] = []
+    _apply_suite(cfg)
     paths = [(SYSTEM_CONFIG, "json")] + ([] if web else [(USER_CONFIG, "toml")])
     for path, kind in paths:
         try:

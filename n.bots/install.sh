@@ -2,8 +2,9 @@
 # n.suite — установщик n.ui + n.bots. Запуск: sudo ./install.sh
 set -euo pipefail
 
-VERSION="1.0.0"
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+VERSION="$(sed -n 's/^__version__ = "\(.*\)"/\1/p' "$SRC/n-bots/nbots/__init__.py")"
+[ -n "$VERSION" ] || { echo "Не удалось определить версию n.bots" >&2; exit 1; }
 DEST="${SUITE_DEST:-}"                    # для тестов: изолированный корень
 BASE="$DEST/opt/n-suite"
 REL="$BASE/releases/$VERSION"
@@ -23,8 +24,12 @@ PY
 
 say "Устанавливаю n.suite $VERSION"
 mkdir -p "$REL" "$BIN" "$CONF/bots" "$UNITDIR"
+# n.ui — общая библиотека интерфейса: из репозитория (../n.ui) или из собранного пакета (./nui)
+NUI_SRC=""
+for c in "$SRC/n-ui/nui" "$SRC/../n.ui/nui"; do [[ -d "$c" ]] && { NUI_SRC="$c"; break; }; done
+[[ -n "$NUI_SRC" ]] || die "Не найдена библиотека n.ui (ожидалась рядом: ../n.ui/nui)."
 rm -rf "$REL/nui" "$REL/nbots"
-cp -r "$SRC/n-ui/nui" "$SRC/n-bots/nbots" "$REL/"
+cp -r "$NUI_SRC" "$SRC/n-bots/nbots" "$REL/"
 find "$REL" -name __pycache__ -prune -exec rm -rf {} +
 
 # Самопроверка до переключения current
