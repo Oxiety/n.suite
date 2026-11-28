@@ -14,6 +14,8 @@ HELP = f"""\
   nbots start|stop|restart ID    управление службой
   nbots logs ID [N]     последние N строк журнала
   nbots run ID          запустить бота в foreground (для отладки)
+  nbots proxy           настроить общий HTTP-прокси
+  nbots proxy off       отключить прокси
   nbots version
 
 Боты: {', '.join(s.id for s in registry.SPECS)}
@@ -35,6 +37,18 @@ def main(argv: Optional[List[str]] = None) -> int:
         return run_bot(argv[1:])
     core.ensure_root(["nbots"] + argv)
     from . import manager
+    if cmd == "proxy":
+        from nui import term as ui
+        ui.configure("bots", __version__, "Сетевые настройки")
+        try:
+            with ui.Term() as term:
+                manager.configure_proxy(term, disable=len(argv) > 1 and argv[1] == "off")
+        except ui.NotInteractive as exc:
+            sys.stderr.write(str(exc) + "\\n")
+            return 2
+        except (KeyboardInterrupt, EOFError):
+            pass
+        return 0
     if cmd == "menu":
         from nui import term as ui
         ui.configure("bots", __version__, "Telegram-боты")
