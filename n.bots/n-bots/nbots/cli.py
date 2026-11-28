@@ -103,6 +103,12 @@ def selftest() -> int:
             ok = False
             print(f"[FAIL] бот {s.id}: {exc}")
     try:
+        import nproxy  # noqa: F401
+        print(f"[ OK ] n.proxy {nproxy.__version__}")
+    except ImportError as exc:
+        ok = False
+        print(f"[FAIL] n.proxy: {exc}")
+    try:
         import nui  # noqa: F401
         print(f"[ OK ] n.ui {nui.__version__}")
     except ImportError as exc:
