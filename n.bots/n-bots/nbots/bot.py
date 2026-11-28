@@ -8,7 +8,7 @@ import time
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from .core import BotConfig
-from .tg import Telegram, TgError, TgNetError, esc
+from .tg import Telegram, TgError, TgNetError, esc, kb, rkb
 
 
 def log(msg: str) -> None:
@@ -21,6 +21,10 @@ class Bot:
     COMMANDS: List[Tuple[str, str]] = []          # (команда, описание) — попадает в меню Telegram
     tick_interval = 0                             # секунд; 0 — периодических задач нет
     PUBLIC = {"id", "start"}                      # команды, доступные и чужим (только безопасный ответ)
+    MENU: List[List[str]] = []                    # постоянная клавиатура: строки подписей кнопок
+    BUTTONS: Dict[str, str] = {}                  # подпись кнопки -> имя метода (cmd_*), вызывается как fn(msg, "")
+    PLACEHOLDER = ""                              # подсказка в поле ввода
+    WELCOME = "Выбирай кнопкой внизу 👇"
 
     def __init__(self, cfg: BotConfig, tg: Telegram) -> None:
         self.cfg, self.tg = cfg, tg
@@ -28,6 +32,7 @@ class Bot:
         self._offset = 0
         self._last_tick = 0.0
         self._denied: Dict[int, float] = {}
+        self.state: Dict[int, Dict[str, Any]] = {}   # диалоговое состояние: кто что сейчас вводит
 
     # — права —
     def allowed(self, user_id: int) -> bool:
@@ -37,11 +42,26 @@ class Bot:
         return self.cfg.allowed_ids
 
     # — отправка —
-    def say(self, chat_id: int, text: str, markup: Optional[Dict[str, Any]] = None, preview: bool = False) -> None:
+    def say(self, chat_id: int, text: str, markup: Optional[Dict[str, Any]] = None, preview: bool = False) -> Optional[Dict[str, Any]]:
         try:
-            self.tg.send_message(chat_id, text, markup, preview)
+            return self.tg.send_message(chat_id, text, markup, preview)
         except (TgError, TgNetError) as exc:
             log(f"send_message failed: {exc}")
+            return None
+
+    def menu_markup(self) -> Optional[Dict[str, Any]]:
+        return rkb(self.MENU, self.PLACEHOLDER) if self.MENU else None
+
+    def home(self, chat_id: int, text: Optional[str] = None) -> None:
+        """Показать главное меню (постоянная клавиатура)."""
+        self.say(chat_id, text or self.WELCOME, self.menu_markup())
+
+    def ask(self, chat_id: int, user: int, prompt: str, markup: Optional[Dict[str, Any]] = None, **state: Any) -> None:
+        """Задать вопрос и запомнить, что следующее сообщение — ответ на него."""
+        self.state[user] = state
+        rows = list((markup or {}).get("inline_keyboard", []))
+        rows.append([{"text": "✖️ Отмена", "callback_data": "x:cancel"}])
+        self.say(chat_id, prompt, {"inline_keyboard": rows})
 
     def notify_owners(self, text: str) -> None:
         for uid in self.owners():
@@ -74,12 +94,21 @@ class Bot:
             self._denied_reply(chat, user, cmd)
             return
         if cmd:
+            self.state.pop(user, None)
             fn = getattr(self, "cmd_" + cmd, None)
             log(f"cmd /{cmd} from {user}")
             if fn:
                 fn(msg, args)
             else:
-                self.say(chat, "Не знаю такой команды. /help — список.")
+                self.say(chat, "Не знаю такой команды. Жми /menu.")
+            return
+        if text in self.BUTTONS:                      # нажата кнопка меню — сбрасывает любой незаконченный ввод
+            self.state.pop(user, None)
+            log(f"button {text!r} from {user}")
+            getattr(self, self.BUTTONS[text])(msg, "")
+            return
+        if user in self.state:
+            self.on_state(msg, self.state[user])
             return
         self.on_message(msg)
 
@@ -98,6 +127,15 @@ class Bot:
         if not self.allowed(user):
             self.tg.answer_callback(cb["id"], "Нет доступа", True)
             return
+        if cb.get("data") == "x:cancel":
+            self.state.pop(user, None)
+            self.tg.answer_callback(cb["id"], "Отменено")
+            m = cb.get("message") or {}
+            try:
+                self.tg.edit_message(m["chat"]["id"], m["message_id"], "✖️ Отменено", kb([]))
+            except (TgError, TgNetError, KeyError):
+                pass
+            return
         self.on_callback(cb)
 
     # — переопределяются ботами —
@@ -105,11 +143,21 @@ class Bot:
         self.say(msg["chat"]["id"], f"Твой Telegram ID: <code>{msg['from']['id']}</code>")
 
     def cmd_start(self, msg: Dict[str, Any], args: str) -> None:
-        self.cmd_help(msg, args)
+        self.home(msg["chat"]["id"], f"<b>{esc(self.title)}</b>\n{self.WELCOME}")
+
+    def cmd_menu(self, msg: Dict[str, Any], args: str) -> None:
+        self.home(msg["chat"]["id"])
+
+    def cmd_cancel(self, msg: Dict[str, Any], args: str) -> None:
+        self.state.pop(msg["from"]["id"], None)
+        self.home(msg["chat"]["id"], "✖️ Отменено")
 
     def cmd_help(self, msg: Dict[str, Any], args: str) -> None:
-        lines = [f"<b>{esc(self.title)}</b>", ""] + [f"/{c} — {esc(d)}" for c, d in self.COMMANDS]
-        self.say(msg["chat"]["id"], "\n".join(lines))
+        self.cmd_start(msg, args)
+
+    def on_state(self, msg: Dict[str, Any], st: Dict[str, Any]) -> None:
+        """Ответ на вопрос, заданный через ask(). Переопределяется ботами."""
+        self.state.pop(msg["from"]["id"], None)
 
     def on_message(self, msg: Dict[str, Any]) -> None:
         pass

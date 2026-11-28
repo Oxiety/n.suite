@@ -1,5 +1,5 @@
 """n.bots — менеджер и ядро Telegram-ботов n.suite."""
-__version__ = "1.0.2"
+__version__ = "1.1.0"
 PRODUCT = "n.bots"
 
 import os as _os

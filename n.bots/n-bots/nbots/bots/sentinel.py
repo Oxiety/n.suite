@@ -9,7 +9,7 @@ from typing import Any, Dict, List, Optional
 
 from ..bot import Bot
 from ..core import run
-from ..tg import esc
+from ..tg import TgError, TgNetError, esc, kb
 
 BARS = "▁▂▃▄▅▆▇█"
 
@@ -58,10 +58,14 @@ def human_size(n: float) -> str:
 class Sentinel(Bot):
     id = "sentinel"
     title = "Сторож"
-    COMMANDS = [("status", "сводка по серверу"), ("disk", "диски"), ("mem", "память и swap"),
-                ("top", "самые тяжёлые процессы"), ("services", "упавшие сервисы"),
-                ("ports", "открытые порты"), ("logins", "последние входы по SSH"),
-                ("alerts", "пороги и состояние тревог"), ("id", "мой Telegram ID"), ("help", "справка")]
+    COMMANDS = [("menu", "показать кнопки"), ("status", "сводка по серверу"), ("id", "мой Telegram ID")]
+    MENU = [["📊 Сводка", "🚨 Тревоги"],
+            ["💾 Диски", "🧠 Память", "🔥 Нагрузка"],
+            ["⚙️ Сервисы", "🌐 Порты", "🔑 Входы"]]
+    BUTTONS = {"📊 Сводка": "cmd_status", "💾 Диски": "cmd_disk", "🧠 Память": "cmd_mem", "🔥 Нагрузка": "cmd_top",
+               "⚙️ Сервисы": "cmd_services", "🌐 Порты": "cmd_ports", "🔑 Входы": "cmd_logins", "🚨 Тревоги": "cmd_alerts"}
+    PLACEHOLDER = "Что показать?"
+    WELCOME = "Слежу за сервером и пишу сам, если что-то пошло не так. Остальное — кнопками 👇"
     tick_interval = 60
 
     def __init__(self, *a: Any, **k: Any) -> None:
@@ -109,7 +113,9 @@ class Sentinel(Bot):
         return out
 
     # — команды —
-    def cmd_status(self, msg: Dict[str, Any], args: str) -> None:
+    REFRESH = kb([[("🔄 Обновить", "st:refresh")]])
+
+    def status_text(self) -> str:
         s = self.collect()
         l1, l5, l15 = s["load"]
         lines = [f"🛡 <b>{esc(socket.gethostname())}</b> · аптайм {human_dur(s['up'])}", "",
@@ -121,20 +127,36 @@ class Sentinel(Bot):
         failed = self.failed_units()
         lines.append("")
         lines.append("✅ упавших сервисов нет" if not failed else "⚠️ упали: " + ", ".join(esc(f) for f in failed))
-        self.say(msg["chat"]["id"], "\n".join(lines))
+        return "\n".join(lines)
+
+    def cmd_status(self, msg: Dict[str, Any], args: str) -> None:
+        self.say(msg["chat"]["id"], self.status_text(), self.REFRESH)
+
+    def on_callback(self, cb: Dict[str, Any]) -> None:
+        if cb.get("data") == "st:refresh":
+            m = cb["message"]
+            try:
+                self.tg.edit_message(m["chat"]["id"], m["message_id"], self.status_text(), self.REFRESH)
+                self.tg.answer_callback(cb["id"], "Обновлено")
+            except TgError:                       # текст не изменился — Telegram ругается, это нормально
+                self.tg.answer_callback(cb["id"], "Без изменений")
+            except TgNetError:
+                pass
+            return
+        self.tg.answer_callback(cb["id"])
 
     def cmd_disk(self, msg: Dict[str, Any], args: str) -> None:
         r = run(["df", "-hT", "-x", "tmpfs", "-x", "devtmpfs", "-x", "squashfs", "-x", "overlay"])
-        self.say(msg["chat"]["id"], "<b>Диски</b>\n<pre>" + esc(r.text[:3500]) + "</pre>")
+        self.say(msg["chat"]["id"], "💾 <b>Диски</b>\n<pre>" + esc(r.text[:3500]) + "</pre>")
 
     def cmd_mem(self, msg: Dict[str, Any], args: str) -> None:
         r = run(["free", "-h"])
-        self.say(msg["chat"]["id"], "<b>Память</b>\n<pre>" + esc(r.text[:3000]) + "</pre>")
+        self.say(msg["chat"]["id"], "🧠 <b>Память</b>\n<pre>" + esc(r.text[:3000]) + "</pre>")
 
     def cmd_top(self, msg: Dict[str, Any], args: str) -> None:
         r = run(["ps", "-eo", "pid,pcpu,pmem,comm", "--sort=-pcpu"])
         rows = r.out.splitlines()[:9]
-        self.say(msg["chat"]["id"], "<b>Процессы по CPU</b>\n<pre>" + esc("\n".join(rows)) + "</pre>")
+        self.say(msg["chat"]["id"], "🔥 <b>Процессы по CPU</b>\n<pre>" + esc("\n".join(rows)) + "</pre>")
 
     def cmd_services(self, msg: Dict[str, Any], args: str) -> None:
         f = self.failed_units()
@@ -150,17 +172,17 @@ class Sentinel(Bot):
                 if key not in seen:
                     seen.add(key)
                     rows.append(f"{p[0]:<4} {p[4]}")
-        self.say(msg["chat"]["id"], "<b>Слушающие порты</b>\n<pre>" + esc("\n".join(rows[:40]) or "нет данных") + "</pre>")
+        self.say(msg["chat"]["id"], "🌐 <b>Слушающие порты</b>\n<pre>" + esc("\n".join(rows[:40]) or "нет данных") + "</pre>")
 
     def cmd_logins(self, msg: Dict[str, Any], args: str) -> None:
         r = run(["last", "-n", "8", "-a", "-w"])
         rows = [x for x in r.out.splitlines() if x and not x.startswith(("wtmp", "reboot"))][:8]
-        self.say(msg["chat"]["id"], "<b>Последние входы</b>\n<pre>" + esc("\n".join(rows) or "нет данных") + "</pre>")
+        self.say(msg["chat"]["id"], "🔑 <b>Последние входы</b>\n<pre>" + esc("\n".join(rows) or "нет данных") + "</pre>")
 
     def cmd_alerts(self, msg: Dict[str, Any], args: str) -> None:
         act = ", ".join(self.active) or "нет"
-        self.say(msg["chat"]["id"], f"<b>Пороги</b>\nДиск ≥ {self.disk_limit}%\nRAM ≥ {self.mem_limit}%\n"
-                                    f"Нагрузка ≥ {self.load_limit:g} на ядро\nСервисы: упавшие\n\nСейчас активны: {esc(act)}")
+        self.say(msg["chat"]["id"], f"🚨 <b>Тревоги</b>\n\nДиск ≥ {self.disk_limit}%\nRAM ≥ {self.mem_limit}%\n"
+                                    f"Нагрузка ≥ {self.load_limit:g} на ядро\nСервисы: упавшие\n\nСейчас горят: {esc(act)}")
 
     # — тревоги —
     def raise_alert(self, key: str, text: str) -> None:

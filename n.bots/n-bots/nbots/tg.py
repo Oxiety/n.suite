@@ -114,6 +114,25 @@ class Telegram:
     def send_document(self, chat_id: int, doc: FileArg, caption: str = "", markup: Optional[Dict[str, Any]] = None) -> Any:
         return self._send_file("sendDocument", "document", chat_id, doc, caption, markup)
 
+    def send_audio(self, chat_id: int, audio: FileArg, caption: str = "", title: str = "", performer: str = "") -> Any:
+        p: Dict[str, Any] = {"chat_id": chat_id}
+        if caption:
+            p["caption"], p["parse_mode"] = caption[:1024], "HTML"
+        if title:
+            p["title"] = title[:200]
+        if performer:
+            p["performer"] = performer[:200]
+        if isinstance(audio, str):
+            p["audio"] = audio
+            return self.call("sendAudio", p)
+        return self.call("sendAudio", p, files={"audio": audio}, timeout=180)
+
+    def chat_action(self, chat_id: int, action: str = "typing") -> None:
+        try:
+            self.call("sendChatAction", {"chat_id": chat_id, "action": action}, timeout=10)
+        except (TgError, TgNetError):
+            pass
+
     def set_commands(self, commands: List[Tuple[str, str]]) -> Any:
         return self.call("setMyCommands", {"commands": [{"command": c, "description": d[:250]} for c, d in commands]})
 
@@ -142,6 +161,15 @@ def _multipart(params: Dict[str, Any], files: Dict[str, Tuple[str, bytes]]) -> T
                 f'Content-Type: application/octet-stream\r\n\r\n').encode() + content + b"\r\n"
     out += f"--{boundary}--\r\n".encode()
     return bytes(out), f"multipart/form-data; boundary={boundary}"
+
+
+def rkb(rows: List[List[str]], placeholder: str = "") -> Dict[str, Any]:
+    """Постоянная клавиатура под полем ввода: строки подписей кнопок."""
+    out: Dict[str, Any] = {"keyboard": [[{"text": t} for t in row] for row in rows],
+                           "resize_keyboard": True, "is_persistent": True}
+    if placeholder:
+        out["input_field_placeholder"] = placeholder[:64]
+    return out
 
 
 def kb(rows: List[List[Tuple[str, str]]]) -> Dict[str, Any]:

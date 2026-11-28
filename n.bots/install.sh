@@ -92,7 +92,15 @@ $MARK
 SupplementaryGroups=adm systemd-journal
 DROP
 [ -z "$DEST" ] && command -v systemctl >/dev/null && systemctl daemon-reload
+# Обновление должно подхватываться само: уже запущенные боты перезапускаем на новой версии (остановленные не трогаем).
+if [ -z "$DEST" ] && command -v systemctl >/dev/null; then
+  for u in $(systemctl list-units --state=active --no-legend --plain 'n-bot@*.service' | awk '{print $1}'); do
+    say "Перезапускаю $u на $VERSION"
+    systemctl restart "$u" || echo "  не удалось перезапустить $u (смотри: nbots logs ...)"
+  done
+fi
 
 ls -1dv "$BASE"/releases/* 2>/dev/null | head -n -3 | xargs -r rm -rf
 say "Готово. Запусти:  sudo nbots"
+command -v yt-dlp >/dev/null && command -v ffmpeg >/dev/null || echo "  Для «🎧 Аудио» в n.music нужны ffmpeg и yt-dlp (см. n.bots/README.md)."
 echo "  Прокси хранится в $SUITE_CONF/proxy.json (root:nbots, 640)."
