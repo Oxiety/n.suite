@@ -124,6 +124,33 @@ def mask(s: str) -> str:
     return (s[:4] + "…" + s[-3:]) if len(s) > 10 else "•••"
 
 
+class Prefs:
+    """Настройки, которые бот меняет сам из чата (хранятся в состоянии, а не в /etc: у службы нет права писать в /etc)."""
+
+    def __init__(self, bot_id: str, defaults: Optional[Dict[str, Any]] = None) -> None:
+        self.path = os.path.join(state_dir(bot_id), "prefs.json")
+        self.defaults = dict(defaults or {})
+        self.data: Dict[str, Any] = {}
+        try:
+            with open(self.path, encoding="utf-8") as fh:
+                d = json.load(fh)
+                self.data = d if isinstance(d, dict) else {}
+        except (OSError, ValueError):
+            pass
+
+    def get(self, key: str, default: Any = None) -> Any:
+        if key in self.data:
+            return self.data[key]
+        return self.defaults.get(key, default)
+
+    def set(self, key: str, value: Any) -> None:
+        self.data[key] = value
+        self.save()
+
+    def save(self) -> None:
+        atomic_write(self.path, json.dumps(self.data, ensure_ascii=False, indent=2) + "\n", 0o600)
+
+
 def state_dir(bot_id: str) -> str:
     d = os.path.join(STATE_DIR, bot_id)
     os.makedirs(d, exist_ok=True)
