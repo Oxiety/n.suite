@@ -1,0 +1,5 @@
+# Netscape HTTP Cookie File
+# ПУСТОЙ ШАБЛОН. n.music не работает без реального cookies.txt от YouTube.
+# Экспортируй cookies в формате Netscape и замени этот файл:  /var/lib/n-bots/music/cookies.txt
+# (или проще: sudo nbots music setup — мастер сам проверит и скопирует файл с нужными правами).
+# НИКОГДА не коммить настоящий cookies.txt в Git: это ключ от аккаунта.

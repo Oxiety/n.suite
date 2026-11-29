@@ -1,5 +1,5 @@
 """Тесты ботов на фейковых Telegram / GitHub (Git Data API) / iTunes / yt-dlp (локальный http.server)."""
-import base64, json, os, re, stat, sys, tempfile, threading, time, unittest
+import shutil, base64, json, os, re, stat, sys, tempfile, threading, time, unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -8,22 +8,28 @@ ROOT = tempfile.mkdtemp()
 os.environ["NBOTS_ROOT"] = ROOT
 os.environ["NPROXY_CONFIG"] = os.path.join(ROOT, "proxy.json")
 
-# фейковый yt-dlp: поиск отдаёт два ролика, скачивание кладёт mp3
+# фейковый yt-dlp: поиск отдаёт два ролика, скачивание кладёт m4a и считает запуски
 BIN = tempfile.mkdtemp()
+YTLOG = os.path.join(BIN, "calls.log")
 with open(os.path.join(BIN, "yt-dlp"), "w") as fh:
     fh.write('''#!/usr/bin/env python3
-import sys, json, os
+import sys, json, os, time
 a = sys.argv[1:]
+open(%r, "a").write(" ".join(a) + "\\n")
 if "--dump-json" in a:
     print(json.dumps({"id": "abcdefghijk", "title": "Live Forever", "duration": 276, "channel": "Oasis"}))
     print(json.dumps({"id": "zzzzzzzzzzz", "title": "Too long", "duration": 5000, "channel": "x"}))
-elif "--dump-single-json" in a:
-    print(json.dumps({"id": "abcdefghijk", "title": "Live Forever", "duration": 276}))
-elif "-x" in a:
+elif "-g" in a:
+    if os.environ.get("FAKE_YT_FAIL"):
+        sys.stderr.write("ERROR: Sign in to confirm you're not a bot\\n"); sys.exit(1)
+    print("https://example.invalid/audio")
+elif "--no-simulate" in a:
+    time.sleep(0.3)
     tpl = a[a.index("-o") + 1]
     vid = a[-1].split("v=")[-1]
-    open(tpl.replace("%(id)s", vid).replace("%(ext)s", "mp3"), "wb").write(b"ID3fake")
-''')
+    open(tpl.replace("%%(id)s", vid).replace("%%(ext)s", "m4a"), "wb").write(b"fakem4a" * 300)
+    print(json.dumps({"id": vid, "title": "Live Forever", "duration": 276, "channel": "Oasis"}))
+''' % YTLOG)
 os.chmod(os.path.join(BIN, "yt-dlp"), 0o755)
 os.environ["PATH"] = BIN + os.pathsep + os.environ["PATH"]
 
@@ -84,6 +90,10 @@ class H(BaseHTTPRequestHandler):
         LOG.append((method, raw))
         if method == "getFile":
             return self._send({"ok": True, "result": {"file_path": "docs/x.bin"}})
+        if method == "sendAudio":
+            if b'"audio": "BAD"' in raw:
+                return self._send({"ok": False, "error_code": 400, "description": "Bad Request: wrong file identifier"}, 400)
+            return self._send({"ok": True, "result": {"message_id": 2, "audio": {"file_id": "FID-1"}}})
         self._send({"ok": True, "result": {"username": "tbot", "message_id": 1}})
 
     def do_PATCH(self):
@@ -179,7 +189,7 @@ class T(unittest.TestCase):
         b = mk(sentinel.Sentinel, "sentinel", disk_percent=0)
         b.failed_units = lambda: []
         b.tick(); b.tick()
-        self.assertEqual(len([x for x in sent("sendMessage") if "Диск" in x["text"]]), 1)
+        self.assertEqual(len([x for x in sent("sendMessage") if "диск" in x["text"].lower()]), 1)
 
     # — n.music —
     def test_music_cover_via_button(self):
@@ -202,28 +212,273 @@ class T(unittest.TestCase):
         t = json.dumps(sent("sendMessage")[0], ensure_ascii=False)
         self.assertIn("genius.com", t); self.assertIn("авторским правом", t)
 
-    def test_music_audio_search_and_download(self):
-        b = mk(music.Music, "music")
-        b.handle_update(msg("🎧 Аудио")); b.handle_update(msg("oasis live forever"))
-        kbd = json.dumps(sent("sendMessage")[-1]["reply_markup"])
-        self.assertIn("au:0", kbd); self.assertNotIn("Too long", kbd)       # длинное отфильтровано
-        b.handle_update(cb("au:0"))
-        for _ in range(50):
-            if sent("sendAudio") or any(x[0] == "sendAudio" for x in LOG): break
+    COOKIES = ("# Netscape HTTP Cookie File\n.youtube.com\tTRUE\t/\tTRUE\t2000000000\tSID\tFAKE-TEST-VALUE\n"
+               ".youtube.com\tTRUE\t/\tTRUE\t2000000000\t__Secure-3PSID\tFAKE-TEST-VALUE\n")
+
+    def music_bot(self, cookies=True, **opts):
+        shutil.rmtree(core.state_dir("music"), ignore_errors=True)
+        open(YTLOG, "w").close()
+        b = mk(music.Music, "music", **opts)
+        e = b.engine()
+        if cookies:
+            open(e.cookies_path, "w").write(self.COOKIES)
+        return b
+
+    def wait(self, cond, n=80):
+        for _ in range(n):
+            if cond():
+                return True
             time.sleep(0.1)
-        self.assertTrue(any(x[0] == "sendAudio" for x in LOG))
+        return False
+
+    def audio_calls(self):
+        return [x for x in open(YTLOG).read().splitlines() if "--no-simulate" in x]
+
+    def test_music_audio_search_and_download(self):
+        b = self.music_bot()
+        b.handle_update(msg("🎧 Аудио")); b.handle_update(msg("oasis live forever"))
+        self.assertTrue(self.wait(lambda: any("au:0" in json.dumps(x) for x in sent("sendMessage"))))
+        kbd = json.dumps([x for x in sent("sendMessage") if "au:0" in json.dumps(x)][-1]["reply_markup"])
+        self.assertNotIn("Too long", kbd)
+        b.handle_update(cb("au:0"))
+        self.assertTrue(self.wait(lambda: any(x[0] == "sendAudio" for x in LOG)))
+        self.assertTrue(os.path.isfile(os.path.join(b.engine().audio_dir, "abcdefghijk.m4a")))   # родной m4a, без перекодирования
+        self.assertEqual(len(self.audio_calls()), 1)
+
+    def test_music_second_request_uses_file_id_without_download(self):
+        b = self.music_bot()
+        b.audio_get(42, "abcdefghijk", "Live Forever", "Oasis")
+        self.assertTrue(self.wait(lambda: b.engine().file_id("abcdefghijk")))
+        n = len([x for x in LOG if x[0] == "sendAudio"])
+        b.audio_get(42, "abcdefghijk", "Live Forever", "Oasis")
+        self.assertTrue(self.wait(lambda: len([x for x in LOG if x[0] == "sendAudio"]) == n + 1))
+        self.assertIn(b'"audio": "FID-1"', [x for x in LOG if x[0] == "sendAudio"][-1][1])
+        self.assertEqual(len(self.audio_calls()), 1)                    # повторно ничего не качали
+
+    def test_music_bad_file_id_falls_back_to_local_cache(self):
+        b = self.music_bot()
+        b.audio_get(42, "abcdefghijk", "Live Forever", "Oasis")
+        self.assertTrue(self.wait(lambda: b.engine().file_id("abcdefghijk")))
+        b.engine().put_file_id("abcdefghijk", "BAD")
+        n = len([x for x in LOG if x[0] == "sendAudio"])
+        b.audio_get(42, "abcdefghijk", "Live Forever", "Oasis")
+        self.assertTrue(self.wait(lambda: b.engine().file_id("abcdefghijk") == "FID-1"))
+        self.assertEqual(len([x for x in LOG if x[0] == "sendAudio"]), n + 2)    # неудачная попытка + отправка файла из кэша
+        self.assertEqual(len(self.audio_calls()), 1)
+
+    def test_music_parallel_same_track_downloads_once(self):
+        b = self.music_bot()
+        e = b.engine()
+        out = []
+        ts = [threading.Thread(target=lambda: out.append(e.get("abcdefghijk"))) for _ in range(4)]
+        [t.start() for t in ts]; [t.join() for t in ts]
+        self.assertEqual(len(self.audio_calls()), 1)
+        self.assertEqual(len(out), 4)
+
+    def test_music_search_is_cached(self):
+        b = self.music_bot()
+        e = b.engine()
+        e.search("Oasis Live Forever"); e.search("oasis  live forever")
+        self.assertEqual(len([x for x in open(YTLOG).read().splitlines() if "--dump-json" in x]), 1)
+
+    def test_music_cache_eviction_keeps_limit(self):
+        b = self.music_bot()
+        e = b.engine(); e.cache_mb = 50
+        for i in range(3):
+            p = os.path.join(e.audio_dir, f"vid0000000{i}.m4a")
+            open(p, "wb").write(b"x" * (30 * 1024 * 1024)); os.utime(p, (1000 + i, 1000 + i))
+        self.assertEqual(e.evict(), 2)
+        self.assertEqual(e.cache_info()[0], 1)
+
+    def test_music_requires_cookies(self):
+        b = self.music_bot(cookies=False)
+        b.audio_get(42, "abcdefghijk", "t", "")
+        self.assertTrue(self.wait(lambda: any("cookies.txt" in x["text"] for x in sent("sendMessage") if "text" in x)))
+        self.assertEqual(self.audio_calls(), [])                         # без cookies yt-dlp даже не запускается
+
+    def test_music_cookies_validation(self):
+        b = self.music_bot(cookies=False); e = b.engine()
+        p = e.cookies_path
+        self.assertEqual(e.cookies_status()[0], "missing")
+        open(p, "w").write(""); self.assertEqual(e.cookies_status()[0], "empty")
+        open(p, "w").write("garbage"); self.assertEqual(e.cookies_status()[0], "bad")
+        open(p, "w").write(self.COOKIES); self.assertEqual(e.cookies_status()[0], "ok")
+        self.assertNotIn("FAKE-TEST-VALUE", e.cookies_status()[1])
+
+    def test_redact_hides_secrets(self):
+        from nbots.audio import redact
+        t = redact("socks5://user:p%40ss@host:1080 Cookie: SID=abc 1234567:" + "A" * 35)
+        for bad in ("p%40ss", "SID=abc", "A" * 35):
+            self.assertNotIn(bad, t)
+
+    def test_conf_update_preserves_other_lines(self):
+        from nbots import audio
+        p = os.path.join(ROOT, "t.conf")
+        open(p, "w").write("# мой комментарий\n--proxy socks5://a:b@h:1\n--remote-components ejs:github\n--no-mtime\n")
+        audio.update_conf(p, {"proxy": "socks5://c:d@h:2", "cookies": "/x/c.txt"})
+        t = open(p).read()
+        self.assertIn("# мой комментарий", t); self.assertIn("--no-mtime", t); self.assertIn("--proxy socks5://c:d@h:2", t)
+        self.assertIn("--cookies /x/c.txt", t); self.assertNotIn("a:b@", t); self.assertTrue(os.path.exists(p + ".bak"))
+
+    def test_music_uwu_toggle(self):
+        b = self.music_bot()
+        self.assertNotIn(":3", b.v("uwu_off"))
+        b.handle_update(msg("/uwu on"))
+        self.assertTrue(b.uwu_on())
+        self.assertRegex(b.v("what", text="x"), r":3|UwU|♡|~")
+        b.handle_update(msg("🎀 uwu-режим"))
+        self.assertFalse(b.uwu_on())
 
     def test_music_audio_without_ytdlp(self):
-        old = music.ytdlp_cmd; music.ytdlp_cmd = lambda: None
+        from nbots import audio
+        old = audio.ytdlp_cmd; audio.ytdlp_cmd = lambda: None
         try:
-            b = mk(music.Music, "music"); b.handle_update(msg("/audio x"))
-            self.assertIn("yt-dlp не установлен", last_text())
+            b = self.music_bot(); b.audio_search(42, "x")
+            self.assertTrue(self.wait(lambda: any("yt-dlp не установлен" in x.get("text", "") for x in sent("sendMessage"))))
         finally:
-            music.ytdlp_cmd = old
+            audio.ytdlp_cmd = old
 
     def test_music_audio_rejects_bad_video_id(self):
-        b = mk(music.Music, "music"); b.audio_get(42, "../../etc/passwd", "t", "")
-        self.assertIn("идентификатор", last_text())
+        b = self.music_bot(); b.audio_get(42, "../../etc/passwd", "t", "")
+        self.assertTrue(self.wait(lambda: any("идентификатор" in x.get("text", "") for x in sent("sendMessage"))))
+
+    # — n.music: мастер настройки и доктор —
+    def fake_socks(self, user=b"u", pw=b"p", reach=True):
+        import socket
+        ls = socket.socket(); ls.bind(("127.0.0.1", 0)); ls.listen(5)
+        def serve():
+            while True:
+                try:
+                    c, _ = ls.accept()
+                except OSError:
+                    return
+                try:
+                    c.recv(3 if False else 4)
+                    c.sendall(b"\x05\x02")
+                    d = c.recv(256)
+                    ul = d[1]; u = d[2:2 + ul]; pl = d[2 + ul]; p = d[3 + ul:3 + ul + pl]
+                    if (u, p) != (user, pw):
+                        c.sendall(b"\x01\x01"); c.close(); continue
+                    c.sendall(b"\x01\x00")
+                    c.recv(256)
+                    c.sendall(b"\x05\x00\x00\x01\x00\x00\x00\x00\x00\x00" if reach else b"\x05\x05\x00\x01\x00\x00\x00\x00\x00\x00")
+                finally:
+                    c.close()
+        threading.Thread(target=serve, daemon=True).start()
+        return ls, ls.getsockname()[1]
+
+    def test_proxy_probe_checks_real_auth(self):
+        from nbots import music_setup as ms
+        ls, port = self.fake_socks()
+        try:
+            self.assertTrue(ms.probe_proxy(ms.mkurl("socks5", "127.0.0.1", port, "u", "p"))[0])
+            ok, why = ms.probe_proxy(ms.mkurl("socks5", "127.0.0.1", port, "u", "wrong"))
+            self.assertFalse(ok); self.assertIn("логин", why); self.assertNotIn("wrong", why)
+        finally:
+            ls.close()
+        import socket
+        t = socket.socket(); t.bind(("127.0.0.1", 0)); dead = t.getsockname()[1]; t.close()
+        self.assertFalse(ms.probe_proxy(ms.mkurl("socks5", "127.0.0.1", dead, "u", "p"), 1)[0])    # порт закрыт
+
+    def test_proxy_url_encodes_special_chars(self):
+        from nbots import music_setup as ms
+        self.assertEqual(ms.mkurl("socks5", "h", 1, "us@r", "p:a/ss#"), "socks5://us%40r:p%3Aa%2Fss%23@h:1")
+
+    def test_setup_applies_only_after_verification(self):
+        from nbots import music_setup as ms
+        b = self.music_bot(); e = b.engine()
+        good = os.path.join(ROOT, "ck.txt"); open(good, "w").write(self.COOKIES)
+        restarts = []
+        r = ms.apply_setup(e, "", good, True, lambda: restarts.append(1) or True)
+        self.assertTrue(r.ok, r.steps)
+        conf = open(e.conf_path).read()
+        self.assertIn("--remote-components ejs:github", conf); self.assertIn("--cookies " + e.cookies_path, conf)
+        self.assertEqual(oct(os.stat(e.cookies_path).st_mode & 0o777), "0o600")
+        self.assertEqual(restarts, [1])
+        r2 = ms.apply_setup(e, "", good, True, lambda: restarts.append(1) or True)       # ничего не изменилось → служба не трогается
+        self.assertTrue(r2.ok); self.assertFalse(r2.changed); self.assertEqual(restarts, [1])
+
+    def test_setup_failure_keeps_previous_config(self):
+        from nbots import music_setup as ms
+        b = self.music_bot(); e = b.engine()
+        open(e.conf_path, "w").write("--no-mtime\n--proxy socks5://old:old@h:1\n")
+        before = open(e.conf_path).read(); ck_before = open(e.cookies_path).read()
+        bad = os.path.join(ROOT, "bad.txt"); open(bad, "w").write("not cookies")
+        r = ms.apply_setup(e, None, bad, True)
+        self.assertFalse(r.ok); self.assertEqual(open(e.conf_path).read(), before)
+        good = os.path.join(ROOT, "ck2.txt"); open(good, "w").write(self.COOKIES)
+        ls, port = self.fake_socks()
+        try:
+            r = ms.apply_setup(e, ms.mkurl("socks5", "127.0.0.1", port, "u", "nope"), good, True)
+        finally:
+            ls.close()
+        self.assertFalse(r.ok); self.assertEqual(open(e.conf_path).read(), before)
+        self.assertEqual(open(e.cookies_path).read(), ck_before)
+        os.environ["FAKE_YT_FAIL"] = "1"
+        try:
+            r = ms.apply_setup(e, None, good, True)
+        finally:
+            del os.environ["FAKE_YT_FAIL"]
+        self.assertFalse(r.ok); self.assertEqual(open(e.conf_path).read(), before)       # YouTube не принял — ничего не подменено
+        self.assertIn("cookies", " ".join(t for _, _, t in r.steps).lower())
+
+    def test_doctor_reports_and_hides_secrets(self):
+        from nbots import music_setup as ms
+        b = self.music_bot(); e = b.engine()
+        out = ms.format_doctor(ms.doctor(e, None, deep=True))
+        self.assertIn("yt-dlp", out); self.assertIn("Cookies", out); self.assertNotIn("FAKE-TEST-VALUE", out)
+        open(e.cookies_path, "w").write("")
+        self.assertRegex(ms.format_doctor(ms.doctor(e, None, deep=False)), r"\[FAIL\] Cookies")
+
+    def test_bench_runs_cold_and_warm(self):
+        from nbots import music_setup as ms
+        b = self.music_bot(); e = b.engine()
+        rows = dict(ms.bench(e, "oasis live forever", lambda s: None))
+        self.assertLess(rows["повторный запрос (кэш файла)"], 100)
+        self.assertEqual(len(self.audio_calls()), 1)
+
+    # — свои боты —
+    def test_custom_simple_bot_replies_on_button(self):
+        from nbots import custom
+        shutil.rmtree(custom.CUSTOM_DIR, ignore_errors=True)
+        d = custom.create("hello", "Привет", "simple")
+        self.assertIn("hello", [s.id for s in registry.all_specs()])
+        b = mk(registry.spec("hello").cls(), "hello")
+        b.handle_update(msg("👋 Привет"))
+        self.assertIn("И тебе привет", last_text())
+        self.assertIsNotNone(custom.valid_id("music")); self.assertIsNotNone(custom.valid_id("Bad Name"))
+        with self.assertRaises(ValueError):
+            custom.create("hello", "x", "simple")
+        custom.remove("hello")
+        self.assertNotIn("hello", [s.id for s in registry.all_specs()])
+
+    def test_custom_script_bot_loads(self):
+        from nbots import custom
+        custom.create("pybot", "Py", "script")
+        b = mk(registry.spec("pybot").cls(), "pybot")
+        b.handle_update(msg("🏓 Пинг"))
+        self.assertIn("Понг", last_text())
+        custom.remove("pybot")
+
+    # — Сторож: оценка и уведомления —
+    def test_sentinel_score_labels(self):
+        self.assertEqual([sentinel.verdict(x)[0] for x in (5.0, 4.5, 3.4, 2.2, 1.0)],
+                         ["Все отлично!", "Минорные сбои", "Умеренные сбои", "Серьезные сбои", "VPS'у очень плохо"])
+        b = mk(sentinel.Sentinel, "sentinel")
+        C = sentinel.Check
+        self.assertEqual(b.score([C("a", "a", "ok", "")]), 5.0)
+        self.assertEqual(b.score([C("a", "a", "crit", "", 9.0)]), 1.0)
+        self.assertIn("★", b.status_text())
+
+    def test_sentinel_boot_notice_and_settings(self):
+        b = mk(sentinel.Sentinel, "sentinel")
+        b.prefs.set("boot_id", "OLD-BOOT"); b.prefs.set("shutdown_kind", "reboot"); b.prefs.set("shutdown_ts", time.time() - 120)
+        b.on_start()
+        self.assertTrue(any("загрузился" in x.get("text", "") for x in sent("sendMessage")))
+        b.handle_update(cb("sg:t:notify_boot"))
+        self.assertFalse(b.pref("notify_boot"))
+        b.handle_update(cb("sg:n:disk:5"))
+        self.assertEqual(b.disk_limit, 95)
 
     # — northling: что нельзя —
     def test_northling_cannot_touch_site_text(self):
@@ -355,6 +610,62 @@ class T(unittest.TestCase):
     def test_config_perm(self):
         c = core.BotConfig("t1", {"token": "x"}); c.save()
         self.assertEqual(oct(os.stat(c.path).st_mode)[-3:], "640")
+
+
+class ManagerPromptTests(unittest.TestCase):
+    """Регрессия: Enter на уже заполненном поле (токен, ключ) не должен требовать ввести значение заново."""
+
+    def run_configure(self, bot_id, existing):
+        from nbots import manager
+        calls = []
+
+        def fake_prompt(term, title, label, default="", validator=None, hint="", context=(), allow_empty=False, secret=False, **kw):
+            calls.append((label, allow_empty, secret))
+            v = "" if secret else default            # Enter: у секрета поле пустое, у обычного — подставлено значение по умолчанию
+            if not v and not allow_empty:
+                raise AssertionError(f"поле «{label}» не принимает пустой ввод")
+            if validator and validator(v):
+                raise AssertionError(f"валидатор отклонил Enter в «{label}»: {validator(v)}")
+            return v
+
+        old = (manager.ui.prompt_text, manager.ui.spinner, manager.ui.message, manager.ui.confirm)
+        manager.ui.prompt_text = fake_prompt
+        manager.ui.spinner = lambda term, text, fn: {"username": "tbot"}
+        manager.ui.message = lambda *a, **k: None
+        manager.ui.confirm = lambda *a, **k: False
+        try:
+            core.BotConfig(bot_id, existing).save()
+            manager.configure(None, {"id": bot_id})
+            return core.BotConfig.load(bot_id), calls
+        finally:
+            manager.ui.prompt_text, manager.ui.spinner, manager.ui.message, manager.ui.confirm = old
+
+    def test_enter_keeps_existing_token_and_secrets(self):
+        tok = "1234567:" + "A" * 35
+        cfg, calls = self.run_configure("northling", {"token": tok, "allowed_ids": [42],
+                                                      "options": {"github_token": "ghp_keepme_12345", "repo": "Oxiety/northling"}})
+        self.assertEqual(cfg.token, tok)
+        self.assertEqual(cfg.opt("github_token"), "ghp_keepme_12345")
+        self.assertEqual(cfg.allowed_ids, [42])
+        self.assertTrue(all(a for _, a, sec in calls if sec))      # все секретные поля принимают Enter
+
+    def test_optional_secret_can_stay_empty_on_first_setup(self):
+        tok = "1234567:" + "B" * 35
+        cfg, _ = self.run_configure("music", {"token": tok, "allowed_ids": [42], "options": {}})
+        self.assertEqual(cfg.opt("musixmatch_key", ""), "")      # необязательный ключ: Enter = «не задано»
+
+    def test_first_token_still_required(self):
+        from nbots import manager
+        seen = {}
+        def fake_prompt(term, title, label, default="", validator=None, hint="", context=(), allow_empty=False, secret=False, **kw):
+            seen["allow_empty"], seen["bad"] = allow_empty, validator("") if validator else None
+            return None                                           # Esc
+        old = manager.ui.prompt_text; manager.ui.prompt_text = fake_prompt
+        try:
+            core.BotConfig("sentinel", {}).save(); manager.configure(None, {"id": "sentinel"})
+        finally:
+            manager.ui.prompt_text = old
+        self.assertFalse(seen["allow_empty"]); self.assertTrue(seen["bad"])    # без токена пустой ввод по-прежнему нельзя
 
 
 if __name__ == "__main__":

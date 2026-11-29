@@ -78,12 +78,15 @@ class Telegram:
                                         "allowed_updates": ["message", "callback_query"]}, timeout=timeout + 15)
 
     def send_message(self, chat_id: int, text: str, markup: Optional[Dict[str, Any]] = None,
-                     preview: bool = False, parse_mode: str = "HTML") -> Dict[str, Any]:
+                     preview: bool = False, parse_mode: str = "HTML", silent: bool = False,
+                     timeout: float = 0) -> Dict[str, Any]:
         p: Dict[str, Any] = {"chat_id": chat_id, "text": text[:4096], "parse_mode": parse_mode,
                              "disable_web_page_preview": not preview}
+        if silent:
+            p["disable_notification"] = True
         if markup:
             p["reply_markup"] = markup
-        return self.call("sendMessage", p)
+        return self.call("sendMessage", p, timeout=timeout) if timeout else self.call("sendMessage", p)
 
     def edit_message(self, chat_id: int, message_id: int, text: str, markup: Optional[Dict[str, Any]] = None) -> Any:
         p: Dict[str, Any] = {"chat_id": chat_id, "message_id": message_id, "text": text[:4096], "parse_mode": "HTML",

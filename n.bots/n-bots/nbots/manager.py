@@ -5,7 +5,7 @@ from typing import Any, Dict, List, Optional
 
 from nui import term as ui
 
-from . import registry
+from . import custom, registry
 from .core import BotConfig, TOKEN_RE, UNIT, have, mask, run
 from .tg import Telegram, TgError, TgNetError
 import nproxy
@@ -38,7 +38,7 @@ def logs(bot_id: str, n: int = 200) -> List[str]:
 # — строки списка —
 def rows() -> List[Dict[str, Any]]:
     out = []
-    for s in registry.SPECS:
+    for s in registry.all_specs():
         c = BotConfig.load(s.id)
         st = status(s.id)
         out.append({"id": s.id, "title": s.title, "desc": s.desc, "configured": c.configured,
@@ -68,7 +68,7 @@ def configure(term: "ui.Term", row: Optional[Dict[str, Any]]) -> None:
     data.setdefault("options", {})
     if spec.id == "sentinel" or True:
         tok = ui.prompt_text(term, f"{spec.title}: токен бота", "Токен от @BotFather" + (f" (сейчас {mask(cfg.token)}, Enter — оставить)" if cfg.token else ""),
-                             default="", secret=True,
+                             default="", secret=True, allow_empty=bool(cfg.token),   # Enter = оставить текущий токен
                              validator=lambda v: None if (not v and cfg.token) or TOKEN_RE.match(v.strip()) else "Токен выглядит неверно (формат 123456789:AA…)")
         if tok is None:
             return
@@ -92,7 +92,8 @@ def configure(term: "ui.Term", row: Optional[Dict[str, Any]]) -> None:
         label = f.label + (f" — {f.hint}" if f.hint else "")
         if f.secret and cur:
             label += f" (сейчас {mask(cur)}, Enter — оставить)"
-        v = ui.prompt_text(term, spec.title, label, default="" if f.secret else cur, secret=f.secret)
+        # пусто допустимо всегда: у секретов это «оставить как есть», у необязательных полей — «не задано»
+        v = ui.prompt_text(term, spec.title, label, default="" if f.secret else cur, secret=f.secret, allow_empty=True)
         if v is None:
             return
         if v.strip() or not f.secret:
@@ -106,7 +107,7 @@ def configure(term: "ui.Term", row: Optional[Dict[str, Any]]) -> None:
 
 def _restart_active_bots() -> List[str]:
     restarted: List[str] = []
-    for spec in registry.SPECS:
+    for spec in registry.all_specs():
         if status(spec.id)["active"] == "active":
             result = ctl("restart", spec.id)
             restarted.append(f"{spec.id}: {'перезапущен' if result.ok else 'ошибка'}")
@@ -128,10 +129,11 @@ def configure_proxy(term: "ui.Term", disable: bool = False) -> None:
     if port is None:
         return
     username = ui.prompt_text(term, "Авторизация", "Логин (оставь пустым, если авторизация не нужна)",
-                              default=current.username)
+                              default=current.username, allow_empty=True)
     if username is None:
         return
-    password = ui.prompt_text(term, "Авторизация", "Пароль (Enter — оставить прежний)", default="", secret=True)
+    password = ui.prompt_text(term, "Авторизация", "Пароль (Enter — оставить прежний)", default="", secret=True,
+                               allow_empty=True)
     if password is None:
         return
     secret = password if password else (current.password if username == current.username else "")
@@ -152,7 +154,7 @@ def configure_proxy(term: "ui.Term", disable: bool = False) -> None:
 
 def _known_ids() -> str:
     seen: List[int] = []
-    for s in registry.SPECS:
+    for s in registry.all_specs():
         for i in BotConfig.load(s.id).allowed_ids:
             if i not in seen:
                 seen.append(i)
@@ -201,6 +203,47 @@ def act_forget(term: "ui.Term", row: Optional[Dict[str, Any]]) -> None:
         ui.message(term, "Удалено", ["Настройки бота стёрты."], "ok")
 
 
+def act_remove_custom(term: "ui.Term", row: Optional[Dict[str, Any]]) -> None:
+    if not row or not custom.is_custom(row["id"]):
+        ui.message(term, "Только для своих", ["Встроенных ботов удалить нельзя — их можно только отключить (D)."], "warn")
+        return
+    if ui.confirm(term, [f"Удалить свой бот «{row['title']}» целиком: службу, токен и скрипт?"], "Удаление", danger=True):
+        ctl("disable", row["id"])
+        BotConfig.load(row["id"]).delete()
+        custom.remove(row["id"])
+        ui.message(term, "Удалено", ["Бот стёрт."], "ok")
+
+
+def add_bot(term: "ui.Term", row: Optional[Dict[str, Any]] = None) -> None:
+    """Добавить свой бот: сначала описание, затем обычная настройка токена."""
+    kind = ui.menu(term, "Новый бот", [
+        ("simple", "Кнопки и ответы", "без кода: каждая кнопка отвечает заготовленным текстом"),
+        ("script", "Свой Python-скрипт", "шаблон класса Custom(Bot) — пишешь любую логику")],
+        subtitle=["Какой бот сделать? Токен от @BotFather понадобится на следующем шаге."])
+    if kind is None:
+        return
+    bot_id = ui.prompt_text(term, "Новый бот", "Короткое имя (латиница, для службы и команд)", default="",
+                            validator=lambda v: custom.valid_id(v.strip()) or (
+                                "Такой бот уже есть" if any(s.id == v.strip() for s in registry.all_specs()) else None))
+    if bot_id is None:
+        return
+    title = ui.prompt_text(term, "Новый бот", "Название для списка", default=bot_id.strip(), allow_empty=True)
+    if title is None:
+        return
+    try:
+        d = custom.create(bot_id.strip(), title or bot_id.strip(), kind)
+    except (ValueError, OSError) as exc:
+        ui.message(term, "Не получилось", [str(exc)], "err")
+        return
+    lines = ["Описание: " + custom.path_json(d["id"])]
+    if kind == "script":
+        lines += ["Скрипт:   " + custom.path_py(d["id"]), "Правь его и перезапускай: sudo nbots restart " + d["id"]]
+    else:
+        lines += ["Кнопки и ответы — в этом JSON (поле buttons), после правки: sudo nbots restart " + d["id"]]
+    ui.message(term, "Бот создан", lines, "ok")
+    configure(term, next((r for r in rows() if r["id"] == d["id"]), None))
+
+
 def detail(r: Dict[str, Any]) -> List[str]:
     return [ui.kv("Бот", r["title"], 12), ui.kv("Описание", r["desc"], 12), ui.kv("Состояние", state_text(r), 12),
             ui.kv("Автозапуск", r["enabled"], 12), ui.kv("Доступ", f"{r['ids']} Telegram ID", 12)]
@@ -214,6 +257,7 @@ def run_app(term: "ui.Term") -> None:
         rows,
         [ui.Act("c", "настроить", configure), ui.Act("s", "старт", act_ctl("start", "Старт")),
          ui.Act("x", "стоп", act_ctl("stop", "Стоп")), ui.Act("r", "рестарт", act_ctl("restart", "Рестарт")),
-         ui.Act("l", "журнал", act_logs), ui.Act("t", "проверка", act_test), ui.Act("d", "удалить", act_forget)],
+         ui.Act("l", "журнал", act_logs), ui.Act("t", "проверка", act_test), ui.Act("d", "забыть токен", act_forget),
+         ui.Act("a", "добавить бота", add_bot), ui.Act("k", "убрать свой", act_remove_custom)],
         detail=detail, refresh=3, on_enter=lambda t, r: configure(t, r),
         card=lambda r: (r["title"], state_text(r) + " · " + r["desc"], state_color(r)))

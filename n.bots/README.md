@@ -48,15 +48,8 @@ sudo nbots
 
 ## n.music: аудио
 
-Нужны `ffmpeg` и `yt-dlp` (в набор не входят, чтобы он оставался на одной стандартной библиотеке):
-
-```bash
-sudo apt install ffmpeg pipx
-sudo PIPX_HOME=/opt/pipx PIPX_BIN_DIR=/usr/local/bin pipx install yt-dlp
-```
-
-Пока yt-dlp не стоит, бот так и скажет. Лимиты: в поиске ролики до 15 минут, по прямой ссылке до 12, файл до 50 МБ, на диске хранится 30 последних mp3.
-YouTube периодически ломает yt-dlp — тогда `sudo PIPX_HOME=/opt/pipx pipx upgrade yt-dlp`. Идея и параметры взяты из стороннего бота refinderbot.
+Подробно (cookies, мастер `nbots music setup`, `doctor`, `bench`, кэши, `file_id`, uwu-режим) — в корневом [README](../README.md#n-bots).
+Коротко: `cookies.txt` обязателен (в репозитории только пустой шаблон), нужны `yt-dlp`, `Deno`, `ffmpeg`; всё это проверяет и настраивает `sudo nbots music setup`.
 
 ## Обновление
 
