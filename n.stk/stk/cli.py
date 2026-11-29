@@ -19,6 +19,7 @@ HELP = f"""\
   stk sites           менеджер сайтов dummy-nginx (то же, что команда dummy-nginx)
   stk services        состояние ключевых служб
   stk ports           слушающие порты
+  stk perms [ПУТЬ]    права на папки: дерево и мастер (с путём и --show — объяснение словами)
   stk firewall        состояние и правила файрвола (ufw)
   stk doctor          комплексная проверка (код выхода 1, если есть проблемы)
   stk suite           программы набора n.suite: версии и службы
@@ -59,6 +60,12 @@ def main(argv: Optional[List[str]] = None) -> int:
         from . import services
         services.plain()
         return 0
+    if cmd == "perms":
+        from . import perms
+        args = argv[1:]
+        if args and args[0] == "--show" and len(args) > 1:
+            return perms.plain(args[1])
+        return _with_term(lambda t: perms.run_tree(t, args[0] if args else ""))
     if cmd == "ports":
         from . import ports
         ports.plain()
@@ -133,7 +140,7 @@ def selftest() -> int:
 
     line(sys.version_info >= (3, 10), f"Python {sys.version.split()[0]} (нужен 3.10+)")
     mods = ["core", "dash", "sysinfo", "services", "ports", "logs", "dockertool", "backups", "updates",
-            "scripts", "doctor", "suiteview", "firewall", "app", "nginx.engine", "nginx.tui", "nginx.cli"]
+            "scripts", "doctor", "suiteview", "firewall", "perms", "app", "nginx.engine", "nginx.tui", "nginx.cli"]
     import importlib
     for m in mods:
         try:

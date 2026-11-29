@@ -5,7 +5,7 @@ import subprocess
 
 from . import __version__, core, dash
 from nui import term as ui
-from . import backups, doctor, dockertool, firewall, logs, ports, scripts, services, suiteview, updates
+from . import backups, doctor, dockertool, firewall, logs, perms, ports, scripts, services, suiteview, updates
 from .nginx import tui as nginx_tui
 from nui.term import C, G, Term, menu, message, st
 
@@ -19,6 +19,7 @@ MAIN = [
     ("7", "Docker", "контейнеры и логи"),
     ("8", "Резервные копии", "создать, проверить, распаковать"),
     ("9", "Обновления", "Ubuntu и приложения"),
+    ("p", "Права на папки", "дерево каталогов, права словами, выдать доступ"),
     ("f", "Файрвол", "ufw: открыть/закрыть порты, защита SSH"),
     ("s", "Мои скрипты", "собственные команды внутри STK"),
     ("d", "Диагностика", "комплексная проверка сервера"),
@@ -85,6 +86,8 @@ def run(term: Term) -> None:
                 status = ("ok", f"Вид экрана: {ui.MODE_TITLES[cycle_mode()]}")
             elif r == "f":
                 firewall.run_view(term)
+            elif r == "p":
+                perms.run_view(term)
             elif r == "1":
                 dash.live(term)
             elif r == "2":
