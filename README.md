@@ -37,7 +37,7 @@ config and one installer. There are **no external Python packages** — only the
 | **n.proxy** | Shared HTTP/HTTPS proxy library for network modules | 1.0.0 |
 | **n.ui** | Shared library: terminal UI, suite manifest, shared config | 1.1.0 |
 | **n.core** (`nsuite`) | Suite manager: install, update, remove, status | 1.0.0 |
-| **n.stk** (VPS STK 2) | Server control panel: nginx, services, ports, backups, firewall, diagnostics | 2.1.0 |
+| **n.stk** (VPS STK 2) | Server control panel: nginx, services, ports, backups, firewall, diagnostics | 2.2.0 |
 | **n.mail** | Mail client (terminal + web) on top of Postfix/Dovecot | 1.1.0 |
 | **n.bots** | Telegram bots: Sentinel (server watcher), n.music, website uploader | 1.1.0 |
 
@@ -112,6 +112,7 @@ Installs next to VPS STK 1 and does not touch it.
 | **Logs** | services, nginx, system errors, live follow (`f`) |
 | **Docker** | containers, logs, compose projects |
 | **Backups** | profiles, sha256, archive check, extract into a sandbox, prune old ones |
+| **Permissions** | for people who never learned `chmod`: a **tree of directories** to pick any folder or file (or type the path), rights explained as a house — 🏠 owner / 👥 family (group) / 🌍 guests × 👀 look · ✏️ change · 🚪 enter/run. Give a person access (via ACL, without changing the owner), presets («only me», «everyone reads»), a 3×3 checkbox table, change owner, check what a user can *really* do (including a parent folder that blocks the way). Shows a preview with the exact commands, protects system directories, **undo** for the last 20 changes |
 | **Firewall** | ufw rules, quick open of 80/443, on/off; **SSH self-lockout protection** |
 | **Updates** | `apt upgrade` with confirmation and your own app updaters; **never reboots by itself** |
 | **My scripts** | your own `.sh` files inside STK: create, edit, run |
@@ -174,6 +175,19 @@ certbot's timer.
 carries SSH is removed only after typing `SSH`; blocking the SSH port is forbidden. dummy-nginx knows about the firewall
 and offers to open a new site's port. Remember: cloud security groups work separately and above ufw, and Docker-published
 ports bypass ufw.
+
+**Permissions.** Menu → Permissions (`P`) or `stk perms [PATH]`; `stk perms --show PATH` prints the explanation as plain text.
+Move through the tree (`→` expand, `←` collapse, `/` type a path, `H` hidden files), press Enter on any folder or file. Rights are
+described as a house: the folder is a room, the file is a thing in it; the 🏠 owner, 👥 family (the group) and 🌍 guests can each be
+allowed to 👀 look, ✏️ change, 🚪 enter (a folder) or run (a file). Actions: **give a person access** (ACL: read / change / full,
+the owner stays untouched, new files inherit it; needs `sudo apt install acl`), **ready presets** (only me · me and the family ·
+everyone reads · everyone can do everything — with a warning), a **3×3 checkbox table**, **change owner/group**, **take access back**,
+**check access** — a real test as that user that also finds a *parent* folder blocking the way (the classic "I gave rights but
+it still says denied") and offers to open the passage. Before anything runs you see the plain-language effect and the exact
+commands. Safety: system directories (`/etc`, `/usr`, `/bin`…) are refused for recursive changes and `/`, `/home`, `/var`
+themselves are refused outright; symlinks are never followed; setuid/setgid/sticky bits are kept; files do not become executable
+by themselves. **Undo:** a snapshot of modes and owners is stored for each change (last 20, up to 20 000 objects; ACLs are
+restored when `getfacl` is available). Every change goes to the audit log.
 
 **CLI:** `stk status [--live]` · `stk sites` · `stk services` · `stk ports` · `stk firewall` · `stk doctor` (exit code 1 on
 problems) · `stk suite` · `stk backup [profile]` · `stk scripts` · `stk run NAME` · `stk legacy` · `stk version`.
@@ -443,7 +457,7 @@ drift is caught immediately. Every change ships with a changelog entry and a ver
 | **n.proxy** | Общая библиотека HTTP/HTTPS-прокси для сетевых модулей | 1.0.0 |
 | **n.ui** | Общая библиотека: терминальный интерфейс, манифест набора, общий конфиг | 1.1.0 |
 | **n.core** (`nsuite`) | Менеджер набора: установка, обновление, удаление, статус | 1.0.0 |
-| **n.stk** (VPS STK 2) | Пульт управления сервером: nginx, службы, порты, бэкапы, файрвол, диагностика | 2.1.0 |
+| **n.stk** (VPS STK 2) | Пульт управления сервером: nginx, службы, порты, бэкапы, файрвол, диагностика | 2.2.0 |
 | **n.mail** | Почтовый клиент (терминал + веб) поверх Postfix/Dovecot | 1.1.0 |
 | **n.bots** | Telegram-боты: Сторож, n.music, загрузка на сайт | 1.1.0 |
 
@@ -517,6 +531,7 @@ curl -fsSL https://raw.githubusercontent.com/Oxiety/n.suite/main/get.sh | sudo b
 | **Журналы** | службы, nginx, системные ошибки, режим слежения онлайн (`f`) |
 | **Docker** | контейнеры, логи, compose-проекты |
 | **Резервные копии** | профили, sha256, проверка архива, распаковка в «песочницу», очистка старых |
+| **Права** | для тех, кто не учил `chmod`: **дерево каталогов** — выбери любую папку или файл (или впиши путь); права объяснены как дом: 🏠 хозяин / 👥 семья (группа) / 🌍 гости × 👀 смотреть · ✏️ менять · 🚪 входить/запускать. Дать человеку доступ (ACL, хозяин не меняется), готовые режимы, таблица галочек, смена хозяина, проверка «что человек реально может» (в том числе родительская папка, которая не пускает). Предпросмотр с точными командами, защита системных каталогов, **откат** последних 20 изменений |
 | **Файрвол** | ufw: правила, быстрое открытие 80/443, вкл/выкл; **защита SSH от самоблокировки** |
 | **Обновления** | `apt upgrade` с подтверждением, свои обновлялки приложений; **перезагрузку сам не делает** |
 | **Мои скрипты** | свои `.sh` внутри STK: создать, править, запускать |
@@ -578,6 +593,19 @@ dummy-nginx stop blog ; dummy-nginx start blog ; dummy-nginx reload
 правило с SSH удаляется только после ввода слова `SSH`; блокировка порта SSH запрещена. dummy-nginx знает про файрвол: если
 порт нового сайта закрыт, предложит открыть. Помни: Security Group облака работает отдельно и выше ufw, а порты Docker
 публикуются в обход ufw.
+
+**Права.** Меню → Права на папки (`P`) или `stk perms [ПУТЬ]`; `stk perms --show ПУТЬ` печатает объяснение обычным текстом.
+Двигайся по дереву (`→` раскрыть, `←` свернуть, `/` ввести путь, `H` скрытые файлы), нажми Enter на любой папке или файле.
+Права описаны как дом: папка — комната, файл — вещь в ней; 🏠 хозяину, 👥 семье (группе) и 🌍 гостям можно разрешить 👀 смотреть,
+✏️ менять, 🚪 входить (в папку) или запускать (файл). Действия: **дать доступ человеку** (ACL: смотреть / менять / полный, хозяин не
+меняется, новые файлы наследуют доступ; нужен `sudo apt install acl`), **готовые режимы** (только я · я и семья · все смотрят · все
+могут всё — с предупреждением), **таблица галочек 3×3**, **сменить хозяина/группу**, **забрать доступ**, **проверить доступ** —
+настоящая проверка от имени человека, которая находит и *родительскую* папку, мешающую пройти (классика «права выдал, а пишет
+отказано»), и предлагает открыть проход. Перед применением видно, что изменится словами, и точные команды. Защита: в системных
+каталогах (`/etc`, `/usr`, `/bin`…) рекурсивные изменения запрещены, а сами `/`, `/home`, `/var` менять нельзя вовсе; символические
+ссылки не разыменовываются; биты setuid/setgid/sticky сохраняются; файлы сами не становятся запускаемыми. **Откат:** на каждое
+изменение сохраняется снимок режимов и владельцев (последние 20, до 20 000 объектов; ACL восстанавливаются, если есть `getfacl`).
+Каждое изменение пишется в журнал аудита.
 
 **Команды `stk`:** `stk status [--live]` · `stk sites` · `stk services` · `stk ports` · `stk firewall` · `stk doctor`
 (код выхода 1, если есть проблемы) · `stk suite` · `stk backup [профиль]` · `stk scripts` · `stk run ИМЯ` · `stk legacy` ·

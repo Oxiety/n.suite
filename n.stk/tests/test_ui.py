@@ -90,3 +90,39 @@ class FirewallTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PermsUiTests(unittest.TestCase):
+    def setUp(self):
+        setup_root()
+        self.proj = os.path.join(TMP, "work", "proj")
+        os.makedirs(os.path.join(self.proj, "sub"))
+
+    def test_tree_opens_at_path_and_shows_owner_and_mode(self):
+        s, st, raw = drive(["python3", "-B", "-m", "stk", "perms", self.proj], [], env(), rows=30, cols=110)
+        self.assertNotIn("Traceback", raw)
+        self.assertIn("proj", s); self.assertIn("sub", s); self.assertIn("rwx", s)
+
+    def test_tree_fits_phone_screen(self):
+        s, st, raw = drive(["python3", "-B", "-m", "stk", "perms", self.proj], [], env(), rows=22, cols=40)
+        self.assertNotIn("Traceback", raw)
+        for l in lines(s):
+            self.assertLessEqual(len(l.rstrip("\r")), 40, l)
+
+    def test_enter_opens_editor_or_asks_for_root(self):
+        s, st, raw = drive(["python3", "-B", "-m", "stk", "perms", self.proj], ["\r"], env(), rows=30, cols=110)
+        self.assertNotIn("Traceback", raw)
+        self.assertTrue("Дать доступ человеку" in s or "администратора" in s)
+
+    def test_main_menu_has_perms_item(self):
+        s, st, raw = drive(["python3", "-B", "-m", "stk"], ["p"], env(), rows=30, cols=110)
+        self.assertNotIn("Traceback", raw)
+        self.assertIn("Куда нужен доступ", s)
+
+    @unittest.skipUnless(os.geteuid() == 0, "мастер прав доступен только root")
+    def test_preset_flow_changes_mode_end_to_end(self):
+        os.chmod(self.proj, 0o755)
+        keys = ["\r", "p", "\r", "\r", "y", 1.5, "\r"]     # правка → «Готовый режим» → «Только хозяин» → «Только эту папку» → подтвердить
+        s, st, raw = drive(["python3", "-B", "-m", "stk", "perms", self.proj], keys, env(), rows=40, cols=120)
+        self.assertNotIn("Traceback", raw)
+        self.assertEqual(oct(os.stat(self.proj).st_mode & 0o777), "0o700", s)
