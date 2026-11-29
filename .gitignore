@@ -4,3 +4,7 @@ __pycache__/
 .env
 *.log
 .DS_Store
+
+# Настоящие cookies — только на сервере, никогда в Git (пустой шаблон n.bots/music/cookies.txt — исключение)
+cookies*.txt
+!n.bots/music/cookies.txt

@@ -38,7 +38,9 @@ SPECS: List[Spec] = [
         Field("load_per_cpu", "Порог нагрузки на ядро", "2.0")], True),
     Spec("music", "n.music", "Обложки, ссылки на тексты и скачивание треков (yt-dlp).", [
         Field("country", "Страна каталога (ru, us…)", "ru"),
-        Field("musixmatch_key", "Ключ Musixmatch (необязательно)", "", True, "для коротких фрагментов текста")]),
+        Field("musixmatch_key", "Ключ Musixmatch (необязательно)", "", True, "для коротких фрагментов текста"),
+        Field("cache_mb", "Лимит кэша аудио, МБ", "500", False, "старые треки вытесняются сами"),
+        Field("uwu", "uwu-режим по умолчанию? (yes/no)", "no", False, "переключается и в боте: /uwu")]),
     Spec("northling", "northling.space", "Заливка артов, фоток и музыки на сайт без админки.", [
         Field("github_token", "GitHub-токен (Contents: read and write)", "", True),
         Field("repo", "Репозиторий", "Oxiety/northling"),

@@ -257,9 +257,13 @@ served; everyone else gets an answer only to `/id`.
 
 | Bot | What it does |
 |---|---|
-| **Sentinel** | Watches the server and alerts you (disk, memory, load, failed services). Buttons: 📊 Summary · 💾 Disks · 🧠 Memory · 🔥 Load · ⚙️ Services · 🌐 Ports · 🔑 Logins · 🚨 Alerts. Read-only: it cannot manage the server. |
-| **n.music** | 🖼 Cover (max-size album art via Apple/iTunes Search, no key) · 📝 Lyrics (links to Genius/Google, a short snippet via Musixmatch if you set a key) · 🎧 Audio (YouTube search → mp3). Just type a title and the bot asks what to do with it; a YouTube link works directly. |
+| **Sentinel** | A Swiss-army knife for the VPS. 📊 Summary shows load, RAM, disk, swap, services, network, SSL, SSH brute-force, OOM, updates, temperature — and turns the checkmarks into a **health score from 1.0 to 5.0 ★** (*Все отлично!* · *Минорные сбои* · *Умеренные сбои* · *Серьезные сбои* · *VPS'у очень плохо*). Sends alerts, **notifications when the VPS boots or shuts down** (reboot vs. power-off; a crash is detected too), new SSH logins, optional quiet hours and a morning digest. 🛠 Settings (in the chat): every alert toggle, thresholds ➖/➕, SSL domains, watched services. 🧰 More: network, SSL, updates, hardware, errors, OOM. Read-only: it cannot manage the server. |
+| **n.music** | 🖼 Cover (max-size album art via Apple/iTunes Search, no key) · 📝 Lyrics (links to Genius/Google, a short snippet via Musixmatch if you set a key) · 🎧 Audio (YouTube search → native m4a, cached) · 🎀 uwu mode. Just type a title and the bot asks what to do with it; a YouTube link works directly. |
 | **northling.space** | An everyday tool for a static site stored in GitHub: 🎨 Art · 📷 Photo · 🎵 Music · ✏️ Edit · ⚙️ Status — or just send a picture. Details below. |
+
+All bots talk to you like a person ("ты", warm, no dry robot phrases) and still do their job. n.music has a switchable
+**uwu mode** (`/uwu`, the 🎀 button, or option `uwu = yes`): when on, it speaks very cutely (`:3`, `>:3`, `UwU`…) and "loves you as a user".
+Code blocks, links and numbers are never touched by the mode.
 
 ### Setup
 
@@ -273,9 +277,16 @@ ID (message the bot `/id` — before an ID is set it only answers `/id`); fill t
 enabled). Tokens live only on the server: `/etc/n-bots/bots/*.json`, mode `640 root:nbots`.
 
 Manager keys: **C** configure · **S** start · **X** stop · **R** restart · **L** logs · **T** connectivity test · **D** delete
-settings. CLI: `nbots list | start ID | stop ID | restart ID | logs ID [N] | run ID | proxy [off] | version`.
+settings. **A** adds your own bot, **K** removes a custom one. CLI: `nbots list | start ID | stop ID | restart ID | logs ID [N] | run ID | proxy [off] | new | music setup|doctor|bench | version`.
 Services run as user `nbots` under systemd hardening (`NoNewPrivileges`, `ProtectSystem=strict`, `ProtectHome`);
 Sentinel additionally gets the `adm` and `systemd-journal` groups, read-only.
+
+### Your own bots
+
+`sudo nbots` → **A** (or `sudo nbots new`). Two kinds, both run as ordinary n.bots services (keyboard, whitelist, `/id`, systemd, logs):
+**buttons and replies** (no code — edit the `buttons` list in the JSON) and **Python script** (a template with a `Custom(Bot)` class;
+edit it and `sudo nbots restart <id>`). Definitions live in `/etc/n-bots/custom-bots/`, so they survive `nsuite update`.
+**K** deletes a custom bot (service, token, script). Custom scripts run with the rights of user `nbots`.
 
 ### The northling.space bot
 
@@ -308,17 +319,37 @@ Options: GitHub token (fine-grained, repository access to the site repo, **Conte
 
 ### n.music audio
 
-Needs `ffmpeg` and `yt-dlp` (not bundled, to keep the suite standard-library only):
+**cookies.txt is mandatory.** Without it the bot refuses to work and says why. The repository ships only an **empty template**
+(`n.bots/music/cookies.txt`); the installer copies it to `/var/lib/n-bots/music/cookies.txt` only if no file exists and never overwrites yours.
+Export YouTube cookies yourself (Netscape format) — and **never commit them**: they are a key to the account (a throwaway account is wise).
+
+Needs `yt-dlp`, `Deno` (YouTube's JS challenge) and `ffmpeg`. The easiest way is the wizard:
 
 ```bash
-sudo apt install ffmpeg pipx
-sudo PIPX_HOME=/opt/pipx PIPX_BIN_DIR=/usr/local/bin pipx install yt-dlp
+sudo nbots music setup     # dependencies → proxy → cookies → config → real check → apply
+sudo nbots music doctor    # PASS / WARN / FAIL for everything, no secrets shown
+sudo nbots music bench     # measure search / cold download / cached re-send on THIS server
 ```
 
-Until yt-dlp is installed the bot says so. Limits: search results up to 15 min, direct links up to 12 min, file up to 50 MB
-(Telegram's bot limit), the 30 most recent mp3 files are kept on disk. YouTube breaks yt-dlp from time to time — then
-`sudo PIPX_HOME=/opt/pipx pipx upgrade yt-dlp`. Full lyrics are never sent (copyright); the bot gives links. Download only
-what you have the right to download.
+**Wizard.** 1) checks yt-dlp, Deno, FFmpeg, the `nbots` user and offers to install what's missing (it shows the exact commands first);
+2) proxy: none / HTTP / HTTPS / SOCKS5 — host, port, login, password (special characters are URL-encoded); it does a **real**
+check (login accepted and a tunnel to YouTube opens), not just "port is open"; 3) cookies: path to your file, checked for existence,
+Netscape format, YouTube domain and session cookies, then copied to `/var/lib/n-bots/music/cookies.txt`, `nbots:nbots`, mode `600`
+(contents are never printed); 4) one central config `/var/lib/n-bots/music/yt-dlp.conf` (proxy, cookies, `--remote-components ejs:github`,
+cache dir; your other lines and comments are kept, the old file becomes `.bak`; `music.py` repeats none of it);
+5) a real test (proxy + cookies + JS challenge + audio link) against a **candidate** config — only if it passes are the files swapped
+and the service restarted (and only if something actually changed). On any error it shows the cause and keeps the previous working config.
+An existing working `yt-dlp.conf`/`cookies.txt` keeps working as-is.
+
+**Speed.** One yt-dlp launch per new track (metadata arrives with the file, no pre-fetch); native **m4a** without re-encoding
+(mp3 VBR only when no m4a exists); files cached by video id with atomic writes, a size limit (`cache_mb`, default 500, least recently used go first)
+and a per-track lock (parallel requests for one track download it once; at most 2 downloads at a time); search results cached for 6 h;
+and the Telegram **`file_id`** is remembered after the first send — a repeat is just "send this file_id" (if Telegram rejects it,
+the bot falls back to the local cache, then to a re-download). Search and downloads run in threads, the bot stays responsive.
+Every stage is timed in the journal (`[perf] …`); passwords, cookies and tokens are scrubbed from logs and messages.
+
+Limits: search results up to 15 min, direct links up to 12 min, file up to 50 MB. YouTube breaks yt-dlp from time to time —
+`sudo PIPX_HOME=/opt/pipx pipx upgrade yt-dlp`. Full lyrics are never sent (copyright). Download only what you have the right to download.
 
 ### Shared HTTP proxy
 
@@ -629,9 +660,13 @@ nmail send -t КОМУ -s ТЕМА [-a ФАЙЛ] < текст.txt     для с�
 
 | Бот | Что делает |
 |---|---|
-| **Сторож** | Следит за сервером и сам шлёт тревоги (диск, память, нагрузка, упавшие сервисы). Кнопки: 📊 Сводка · 💾 Диски · 🧠 Память · 🔥 Нагрузка · ⚙️ Сервисы · 🌐 Порты · 🔑 Входы · 🚨 Тревоги. Только читает — управлять сервером не может. |
-| **n.music** | 🖼 Обложка (максимальный размер, Apple/iTunes Search, ключ не нужен) · 📝 Текст (ссылки на Genius/Google, короткий фрагмент через Musixmatch, если задан ключ) · 🎧 Аудио (поиск на YouTube → mp3). Можно просто написать название — бот спросит, что с ним сделать; ссылку на YouTube можно кинуть сразу. |
+| **Сторож** | Швейцарский нож для VPS. 📊 Сводка показывает нагрузку, RAM, диск, swap, службы, сеть, SSL, подбор SSH, OOM, обновления, температуру — и по галочкам строит **оценку здоровья от 1.0 до 5.0 ★** (*Все отлично!* · *Минорные сбои* · *Умеренные сбои* · *Серьезные сбои* · *VPS'у очень плохо*). Шлёт тревоги, **уведомления о включении и выключении VPS** (перезагрузка или выключение; внезапный сбой тоже заметит), о новых SSH-входах, есть тихие часы и утренняя сводка. 🛠 Настройки (прямо в чате): каждая тревога, пороги ➖/➕, SSL-домены, какие службы отслеживать. 🧰 Ещё: сеть, SSL, обновления, железо, ошибки, OOM. Только читает — управлять сервером не может. |
+| **n.music** | 🖼 Обложка (максимальный размер, Apple/iTunes Search, ключ не нужен) · 📝 Текст (ссылки на Genius/Google, короткий фрагмент через Musixmatch, если задан ключ) · 🎧 Аудио (поиск на YouTube → родной m4a, с кэшем) · 🎀 uwu-режим. Можно просто написать название — бот спросит, что с ним сделать; ссылку на YouTube можно кинуть сразу. |
 | **northling.space** | Ежедневная тулза для статического сайта в GitHub: 🎨 Арт · 📷 Фотка · 🎵 Музыка · ✏️ Править · ⚙️ Статус — или просто кинь картинку. Подробно ниже. |
+
+Все боты говорят с тобой как человек («на ты», тепло, без сухих роботских фраз) и при этом исправно делают свою работу.
+У n.music есть переключаемый **uwu-режим** (`/uwu`, кнопка 🎀 или параметр `uwu = yes`): когда он включён, бот говорит очень мило
+(`:3`, `>:3`, `UwU`…) и «любит тебя как пользователя». Код, ссылки и числа режим не трогает.
 
 ### Настройка
 
@@ -645,9 +680,16 @@ ID (напиши боту `/id` — пока ID не задан, бот отве
 автозапуск). Токены лежат только на сервере: `/etc/n-bots/bots/*.json`, права `640 root:nbots`.
 
 Клавиши менеджера: **C** настроить · **S** старт · **X** стоп · **R** рестарт · **L** журнал · **T** проверка связи · **D**
-удалить настройки. Из командной строки: `nbots list | start ID | stop ID | restart ID | logs ID [N] | run ID | proxy [off] |
-version`. Службы работают от пользователя `nbots` с ограничениями systemd (`NoNewPrivileges`, `ProtectSystem=strict`,
+удалить настройки, **A** добавить свой бот, **K** убрать свой. Из командной строки: `nbots list | start ID | stop ID | restart ID | logs ID [N] | run ID | proxy [off] |
+new | music setup|doctor|bench | version`. Службы работают от пользователя `nbots` с ограничениями systemd (`NoNewPrivileges`, `ProtectSystem=strict`,
 `ProtectHome`); Сторож дополнительно получает группы `adm` и `systemd-journal` только на чтение.
+
+### Свои боты
+
+`sudo nbots` → **A** (или `sudo nbots new`). Два вида, оба работают как обычные службы n.bots (клавиатура, белый список, `/id`,
+systemd, журнал): **кнопки и ответы** (без кода — правишь список `buttons` в JSON) и **Python-скрипт** (шаблон с классом
+`Custom(Bot)`; правишь и делаешь `sudo nbots restart <id>`). Описания лежат в `/etc/n-bots/custom-bots/`, поэтому переживают
+`nsuite update`. **K** удаляет свой бот (службу, токен, скрипт). Скрипты выполняются с правами пользователя `nbots`.
 
 ### Бот northling.space
 
@@ -680,17 +722,39 @@ JSON вместе), поэтому хостинг вроде Vercel пересо
 
 ### n.music: аудио
 
-Нужны `ffmpeg` и `yt-dlp` (в набор не входят, чтобы он оставался на одной стандартной библиотеке):
+**cookies.txt обязателен.** Без него бот не работает и прямо говорит почему. В репозитории лежит только **пустой шаблон**
+(`n.bots/music/cookies.txt`); установщик кладёт его в `/var/lib/n-bots/music/cookies.txt`, только если файла ещё нет, и
+никогда не перезаписывает твой. Cookies YouTube экспортируй сам (формат Netscape) и **никогда не коммить**: это ключ к аккаунту
+(разумно использовать отдельный аккаунт).
+
+Нужны `yt-dlp`, `Deno` (JS-проверка YouTube) и `ffmpeg`. Проще всего мастером:
 
 ```bash
-sudo apt install ffmpeg pipx
-sudo PIPX_HOME=/opt/pipx PIPX_BIN_DIR=/usr/local/bin pipx install yt-dlp
+sudo nbots music setup     # зависимости → прокси → cookies → конфиг → настоящая проверка → применение
+sudo nbots music doctor    # PASS / WARN / FAIL по всему, секреты не показываются
+sudo nbots music bench     # замер поиска / холодной загрузки / повторной выдачи на ЭТОМ сервере
 ```
 
-Пока yt-dlp не стоит, бот так и скажет. Лимиты: в поиске ролики до 15 минут, по прямой ссылке до 12, файл до 50 МБ (лимит
-Telegram для ботов), на диске хранятся 30 последних mp3. YouTube периодически ломает yt-dlp — тогда
-`sudo PIPX_HOME=/opt/pipx pipx upgrade yt-dlp`. Полные тексты песен бот не выдаёт (авторское право), только ссылки.
-Скачивай только то, что имеешь право скачивать.
+**Мастер.** 1) проверяет yt-dlp, Deno, FFmpeg, пользователя `nbots` и предлагает доставить недостающее (сначала показывает команды);
+2) прокси: нет / HTTP / HTTPS / SOCKS5 — адрес, порт, логин, пароль (спецсимволы кодируются); проверка **настоящая** (логин принят
+и туннель до YouTube открывается), а не «порт открыт»; 3) cookies: путь к твоему файлу, проверка существования, формата Netscape,
+домена YouTube и сессионных cookie, затем копия в `/var/lib/n-bots/music/cookies.txt`, `nbots:nbots`, права `600` (содержимое
+не выводится); 4) один центральный конфиг `/var/lib/n-bots/music/yt-dlp.conf` (прокси, cookies, `--remote-components ejs:github`,
+папка кэша; прочие твои строки и комментарии сохраняются, старый файл уходит в `.bak`; в `music.py` ничего не дублируется);
+5) настоящий тест (прокси + cookies + JS-проверка + ссылка на звук) на **кандидате** — только если он прошёл, файлы подменяются
+и служба перезапускается (и лишь если что-то изменилось). При любой ошибке — причина и совет, прежний рабочий конфиг цел.
+Уже работающие `yt-dlp.conf` и `cookies.txt` продолжают работать как есть.
+
+**Скорость.** Один запуск yt-dlp на новый трек (метаданные приходят вместе с файлом, без предварительного запроса); родной **m4a**
+без перекодирования (mp3 VBR — только если m4a нет); кэш файлов по id видео с атомарной записью, лимитом размера (`cache_mb`, по умолчанию
+500, первыми уходят давно не использованные) и блокировкой на трек (параллельные запросы одного трека качают его один раз; не больше
+2 загрузок одновременно); кэш поиска на 6 часов; а **`file_id`** Telegram запоминается после первой отправки — повтор это просто
+«отправь этот file_id» (если Telegram его отверг — берётся локальный кэш, затем перекачка). Поиск и загрузки идут в потоках,
+бот не зависает. Каждый этап замеряется в журнале (`[perf] …`); пароли, cookies и токены вырезаются из логов и сообщений.
+
+Лимиты: в поиске ролики до 15 минут, по прямой ссылке до 12, файл до 50 МБ. YouTube периодически ломает yt-dlp —
+`sudo PIPX_HOME=/opt/pipx pipx upgrade yt-dlp`. Полные тексты песен бот не выдаёт (авторское право). Скачивай только то,
+что имеешь право скачивать.
 
 ### Общий HTTP-прокси
 

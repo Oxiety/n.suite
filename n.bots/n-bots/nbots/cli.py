@@ -51,6 +51,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         except (KeyboardInterrupt, EOFError):
             pass
         return 0
+    if cmd == "music":
+        return music_cmd(argv[1:])
     if cmd == "new":
         from nui import term as ui
         ui.configure("bots", __version__, "Новый бот")
@@ -87,6 +89,42 @@ def main(argv: Optional[List[str]] = None) -> int:
         print("\n".join(manager.logs(argv[1], int(argv[2]) if len(argv) > 2 and argv[2].isdigit() else 100)))
         return 0
     print(f"Неизвестная команда: {cmd}\n\n{HELP}")
+    return 2
+
+
+def music_cmd(args: List[str]) -> int:
+    from . import music_setup
+    from .audio import Engine
+    sub = args[0] if args else "help"
+    if sub in ("setup", "doctor"):
+        from nui import term as ui
+        ui.configure("bots", __version__, "n.music")
+        try:
+            with ui.Term() as term:
+                (music_setup.tui_setup if sub == "setup" else music_setup.tui_doctor)(term, ui)
+        except ui.NotInteractive:                      # без терминала доктор печатает отчёт обычным текстом
+            if sub == "doctor":
+                lines = music_setup.doctor(Engine(log=lambda s: None), core.BotConfig.load("music"))
+                print(music_setup.format_doctor(lines))
+                return 1 if any(s == music_setup.FAIL for s, _, _ in lines) else 0
+            sys.stderr.write("music setup нужен интерактивный терминал\n")
+            return 2
+        except (KeyboardInterrupt, EOFError):
+            pass
+        return 0
+    if sub == "bench":
+        q = " ".join(args[1:]) or "oasis live forever"
+        e = Engine(log=lambda s: None)
+        try:
+            rows = music_setup.bench(e, q, print)
+        except Exception as exc:  # noqa: BLE001
+            print("Замер не удался: " + e.explain(str(exc)))
+            return 1
+        print("\nЗамер на этом сервере (без отправки в Telegram):")
+        for name, ms in rows:
+            print(f"  {name:<40}{ms:>8} мс")
+        return 0
+    print("Использование: nbots music setup | doctor | bench [запрос]")
     return 2
 
 

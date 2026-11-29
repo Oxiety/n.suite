@@ -50,6 +50,17 @@ chmod 750 "$CONF" "$CONF/bots" "$SUITE_CONF"
 if [ -z "$DEST" ]; then chown root:nbots "$SUITE_CONF/proxy.json"; fi
 chmod 640 "$SUITE_CONF/proxy.json"
 
+# n.music: cookies.txt обязателен. Кладём ПУСТОЙ шаблон, только если файла ещё нет — настоящий никогда не перезаписываем.
+MUSIC_STATE="$DEST/var/lib/n-bots/music"
+mkdir -p "$MUSIC_STATE"
+if [ ! -f "$MUSIC_STATE/cookies.txt" ]; then
+  cp "$SRC/music/cookies.txt" "$MUSIC_STATE/cookies.txt"
+  say "Положил пустой шаблон cookies.txt — заполни его (sudo nbots music setup)"
+fi
+if [ -z "$DEST" ]; then chown -R nbots:nbots "$MUSIC_STATE" 2>/dev/null || true; fi
+chmod 700 "$MUSIC_STATE"; chmod 600 "$MUSIC_STATE/cookies.txt"
+[ ! -f "$MUSIC_STATE/yt-dlp.conf" ] || chmod 640 "$MUSIC_STATE/yt-dlp.conf"
+
 cat > "$BIN/nbots" <<LAUNCH
 #!/bin/sh
 $MARK

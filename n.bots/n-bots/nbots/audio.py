@@ -120,8 +120,10 @@ class EngineError(Exception):
 
 class Engine:
     def __init__(self, bot_id: str = STATE_ID, cache_mb: int = DEFAULT_CACHE_MB,
-                 log: Callable[[str], None] = lambda s: print(s, flush=True), proxy_fallback: Optional[Callable[[], str]] = None) -> None:
+                 log: Callable[[str], None] = lambda s: print(s, flush=True), proxy_fallback: Optional[Callable[[], str]] = None,
+                 conf_path: Optional[str] = None, cookies_path: Optional[str] = None) -> None:
         self.bot_id = bot_id
+        self._conf, self._cookies = conf_path, cookies_path      # подмена путей: проверка кандидата до применения
         self.state = core.state_dir(bot_id)
         self.cache_mb = max(50, int(cache_mb))
         self.log = log
@@ -144,11 +146,11 @@ class Engine:
 
     @property
     def conf_path(self) -> str:
-        return os.path.join(self.state, "yt-dlp.conf")
+        return self._conf or os.path.join(self.state, "yt-dlp.conf")
 
     @property
     def cookies_path(self) -> str:
-        return os.path.join(self.state, "cookies.txt")
+        return self._cookies or os.path.join(self.state, "cookies.txt")
 
     @property
     def cache_path(self) -> str:
@@ -198,10 +200,14 @@ class Engine:
         if not cmd:
             raise EngineError("yt-dlp не установлен (sudo nbots music setup поможет)")
         args = [*cmd, "--no-warnings", "--no-playlist", "--socket-timeout", "20", "--retries", "2",
-                "--extractor-retries", "2", "--cache-dir", self.cache_path]
+                "--extractor-retries", "2"]
         conf = self.conf_values() if os.path.isfile(self.conf_path) else {}
         if os.path.isfile(self.conf_path):
             args += ["--config-locations", self.conf_path]
+        else:
+            args += ["--remote-components", "ejs:github"]             # без центрального конфига — разумный минимум
+        if "cache-dir" not in conf:
+            args += ["--cache-dir", self.cache_path]
         if "cookies" not in conf and os.path.isfile(self.cookies_path):
             args += ["--cookies", self.cookies_path]
         if "proxy" not in conf and self.proxy_fallback:
