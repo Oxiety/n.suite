@@ -53,6 +53,15 @@ def uwuify(text: str) -> str:
     return res
 
 
+_TAG = re.compile(r"<(?!/?(?:b|i|u|s|em|strong|code|pre|a|tg-spoiler|blockquote)\b)")
+_AMP = re.compile(r"&(?!#?\w+;)")
+
+
+def safe_html(text: str) -> str:
+    """Смайлики вроде «><» — это не теги. Голый «<» и «&» Telegram отвергает целиком, поэтому экранируем всё, что не настоящая разметка."""
+    return _AMP.sub("&amp;", _TAG.sub("&lt;", text))
+
+
 class Voice:
     """Достаёт фразу по ключу в нужной подаче и подставляет значения: v("done", name="x")."""
 
@@ -76,9 +85,10 @@ class Voice:
             if self.uwu:
                 raw = uwuify(raw)
         try:
-            return raw.format(**kw) if kw else raw
+            out = raw.format(**kw) if kw else raw
         except (KeyError, IndexError):
-            return raw
+            out = raw
+        return safe_html(out)
 
 
 # Общие фразы: подходят любому боту. Свои ботам дописывать в собственных таблицах.

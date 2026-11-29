@@ -320,6 +320,23 @@ class T(unittest.TestCase):
         self.assertIn("# мой комментарий", t); self.assertIn("--no-mtime", t); self.assertIn("--proxy socks5://c:d@h:2", t)
         self.assertIn("--cookies /x/c.txt", t); self.assertNotIn("a:b@", t); self.assertTrue(os.path.exists(p + ".bak"))
 
+    def test_uwu_phrases_are_valid_telegram_html(self):
+        from nbots import voice
+        import html.parser
+        class P(html.parser.HTMLParser):
+            bad = []
+            def handle_starttag(self, tag, attrs):
+                if tag not in ("b", "i", "u", "s", "code", "pre", "a"):
+                    self.bad.append(tag)
+        for bot in (music.Music, sentinel.Sentinel):
+            tbl = dict(voice.BASE); tbl.update(bot.PHRASES)
+            v = voice.Voice(tbl, uwu=True)
+            for k in tbl:
+                p = P(); p.bad = []
+                p.feed(v(k, err="x", user=1, text="t", pct=1, load=1, cpus=1, u="u", hosts="h", n=1, at="a", down="d", seen="s", host="h", ip="i", when="w"))
+                self.assertEqual(p.bad, [], k)
+        self.assertEqual(voice.safe_html("ой ><: <b>x</b> a&b"), "ой &gt;&lt;: <b>x</b> a&amp;b".replace("&gt;&lt;", ">&lt;"))
+
     def test_music_uwu_toggle(self):
         b = self.music_bot()
         self.assertNotIn(":3", b.v("uwu_off"))
