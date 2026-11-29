@@ -8,25 +8,21 @@ from __future__ import annotations
 import json
 import os
 import re
-import shutil
-import sys
 import threading
+import time
 import urllib.parse
 import urllib.request
 from typing import Any, Dict, List, Optional
 
 from .. import core
-from ..bot import Bot
+from ..audio import DEFAULT_CACHE_MB, Engine, EngineError, redact, video_id
+from ..bot import Bot, log as core_log
 from ..tg import TgError, TgNetError, esc, kb
 
 ITUNES = os.environ.get("NBOTS_ITUNES_API", "https://itunes.apple.com")
-UA = {"User-Agent": "n.music/1.1 (+n.suite)"}
+UA = {"User-Agent": "n.music/1.2 (+n.suite)"}
 
-SEARCH_N = 15            # сколько результатов спрашивать у YouTube
 PAGE = 5                 # на странице
-MAX_SEARCH_SEC = 900     # в поиске пропускаем всё длиннее 15 минут
-MAX_DIRECT_SEC = 720     # по прямой ссылке — не длиннее 12 минут
-KEEP_FILES = 30          # сколько mp3 держать на диске
 YT_URL = re.compile(r"(https?://)?(www\.|m\.|music\.)?(youtube\.com|youtu\.be|youtube-nocookie\.com)/\S+", re.I)
 
 
@@ -51,43 +47,62 @@ def fmt_dur(sec: Any) -> str:
     return f"{h}:{m:02d}:{s:02d}" if h else f"{m}:{s:02d}"
 
 
-def ytdlp_cmd() -> Optional[List[str]]:
-    """Как запускать yt-dlp: бинарь в PATH либо модуль Python. None — не установлен."""
-    exe = shutil.which("yt-dlp")
-    if exe:
-        return [exe]
-    try:
-        import yt_dlp  # noqa: F401
-        return [sys.executable, "-m", "yt_dlp"]
-    except ImportError:
-        return None
-
-
 class Music(Bot):
     id = "music"
     title = "n.music"
     COMMANDS = [("menu", "показать кнопки"), ("cover", "обложка альбома"), ("lyrics", "текст песни"),
-                ("audio", "найти и скачать трек"), ("id", "мой Telegram ID")]
-    MENU = [["🖼 Обложка", "📝 Текст"], ["🎧 Аудио"]]
-    BUTTONS = {"🖼 Обложка": "cmd_cover", "📝 Текст": "cmd_lyrics", "🎧 Аудио": "cmd_audio"}
+                ("audio", "найти и скачать трек"), ("uwu", "uwu-режим вкл/выкл"), ("id", "мой Telegram ID")]
+    MENU = [["🖼 Обложка", "📝 Текст"], ["🎧 Аудио", "🎀 uwu-режим"]]
+    BUTTONS = {"🖼 Обложка": "cmd_cover", "📝 Текст": "cmd_lyrics", "🎧 Аудио": "cmd_audio", "🎀 uwu-режим": "cmd_uwu"}
     PLACEHOLDER = "Или просто напиши название…"
-    WELCOME = ("Ищу обложки, ссылки на тексты и качаю треки.\n"
-               "Жми кнопку или просто напиши название — спрошу, что с ним сделать 👇")
+    PHRASES = {
+        "welcome": {"n": "Ищу обложки, ссылки на тексты и качаю треки.\nЖми кнопку или просто напиши название — спрошу, что с ним сделать 👇",
+                    "u": "Приветик~ Я найду тебе обложки, тексты и треки, ты только скажи :3\nЖми кнопочку или просто пиши название, я уже жду 👇 ♡"},
+        "ask_cover": {"n": "🖼 <b>Обложка</b>\nНапиши исполнителя и альбом:\n<code>Daft Punk Discovery</code>",
+                      "u": "🖼 <b>Обложка</b>\nНапиши, кого и что ищем~ UwU\n<code>Daft Punk Discovery</code>"},
+        "ask_lyrics": {"n": "📝 <b>Текст песни</b>\nНапиши так:\n<code>Oasis - Live Forever</code>",
+                       "u": "📝 <b>Текст песни</b>\nНапиши вот так, пожалуйста~ :3\n<code>Oasis - Live Forever</code>"},
+        "ask_audio": {"n": "🎧 <b>Аудио</b>\nНапиши название трека или кинь ссылку на YouTube:",
+                      "u": "🎧 <b>Аудио</b>\nНапиши название трека или кинь ссылочку на YouTube, я мигом~ ♡"},
+        "what": {"n": "Что сделать с «<b>{text}</b>»?", "u": "Что сделаем с «<b>{text}</b>»? :3"},
+        "pick": {"n": "🎧 <b>Выбери трек</b>", "u": "🎧 <b>Выбирай, что тебе по душе~</b> ♡"},
+        "downloading": {"n": ["⏳ Качаю…", "⏳ Уже достаю трек…"], "u": ["⏳ Достаю для тебя трек~ :3", "⏳ Секундочку, я старательно качаю UwU"]},
+        "a_fail": {"n": "❌ Не вышло: {err}", "u": "❌ Ой, не получилось ><: {err}"},
+        "none": {"n": "Ничего не нашлось 🤷 Попробуй написать иначе.", "u": "Ничего не нашлось >< Давай попробуем написать иначе? :3"},
+        "uwu_on": {"n": "🎀 uwu-режим включён.", "u": "🎀 uwu-режим включён!! Теперь я буду очень милым, и я тебя люблю, ты лучший пользователь на свете >:3 ♡"},
+        "uwu_off": {"n": "Режим uwu выключен. Говорю как обычно 🙂", "u": "Ладно-ладно, выключаю uwu... ты всё равно мой любимый пользователь :3"},
+    }
 
     def __init__(self, *a: Any, **k: Any) -> None:
         super().__init__(*a, **k)
         self.cache: Dict[str, Dict[str, Any]] = {}
         self.results: Dict[int, List[Dict[str, Any]]] = {}
         self.pending: Dict[int, str] = {}
-        self.dl_lock = threading.Lock()
+        self._engine: Optional[Engine] = None
+        self.prefs.defaults = {"uwu": str(self.cfg.opt("uwu", "no")).lower() in ("yes", "y", "true", "1", "on", "да")}
+        self.refresh_voice()
+
+    def uwu_on(self) -> bool:
+        try:
+            return bool(self.prefs.get("uwu", False))
+        except AttributeError:            # вызывается из Bot.__init__ до создания prefs
+            return False
+
+    def welcome(self) -> str:
+        return self.v("welcome")
+
+    def cmd_uwu(self, msg: Dict[str, Any], args: str) -> None:
+        on = not self.uwu_on()
+        if args.strip().lower() in ("on", "вкл", "yes"):
+            on = True
+        elif args.strip().lower() in ("off", "выкл", "no"):
+            on = False
+        self.prefs.set("uwu", on)
+        self.refresh_voice()
+        self.say(msg["chat"]["id"], self.v("uwu_on" if on else "uwu_off"))
 
     def country(self) -> str:
         return str(self.cfg.opt("country", "ru")).lower()
-
-    def audio_dir(self) -> str:
-        d = os.path.join(core.state_dir(self.id), "audio")
-        os.makedirs(d, exist_ok=True)
-        return d
 
     def itunes(self, entity: str, term: str, limit: int = 5) -> List[Dict[str, Any]]:
         q = urllib.parse.urlencode({"term": term, "entity": entity, "limit": limit, "country": self.country()})
@@ -103,7 +118,7 @@ class Music(Bot):
             self.audio_url(chat, YT_URL.search(text).group(0))
             return
         self.pending[chat] = text
-        self.say(chat, f"Что сделать с «<b>{esc(text[:80])}</b>»?",
+        self.say(chat, self.v("what", text=esc(text[:80])),
                  kb([[("🖼 Обложка", "q:cover"), ("📝 Текст", "q:lyrics"), ("🎧 Аудио", "q:audio")]]))
 
     def on_state(self, msg: Dict[str, Any], st: Dict[str, Any]) -> None:
@@ -126,21 +141,21 @@ class Music(Bot):
             else:
                 self.audio_search(chat, text)
 
-    def _cmd(self, kind: str, prompt: str, msg: Dict[str, Any], args: str) -> None:
+    def _cmd(self, kind: str, msg: Dict[str, Any], args: str) -> None:
         chat, user = msg["chat"]["id"], msg["from"]["id"]
         if args:
             self.run_kind(kind, chat, args)
         else:
-            self.ask(chat, user, prompt, kind=kind)
+            self.ask(chat, user, self.v("ask_" + kind), kind=kind)
 
     def cmd_cover(self, msg: Dict[str, Any], args: str) -> None:
-        self._cmd("cover", "🖼 <b>Обложка</b>\nНапиши исполнителя и альбом:\n<code>Daft Punk Discovery</code>", msg, args)
+        self._cmd("cover", msg, args)
 
     def cmd_lyrics(self, msg: Dict[str, Any], args: str) -> None:
-        self._cmd("lyrics", "📝 <b>Текст песни</b>\nНапиши так:\n<code>Oasis - Live Forever</code>", msg, args)
+        self._cmd("lyrics", msg, args)
 
     def cmd_audio(self, msg: Dict[str, Any], args: str) -> None:
-        self._cmd("audio", "🎧 <b>Аудио</b>\nНапиши название трека или кинь ссылку на YouTube:", msg, args)
+        self._cmd("audio", msg, args)
 
     # — обложки —
     def do_cover(self, chat: int, term: str) -> None:
@@ -150,7 +165,7 @@ class Music(Bot):
             self.say(chat, f"❌ Поиск не удался: {esc(type(exc).__name__)}")
             return
         if not res:
-            self.say(chat, "Ничего не нашлось 🤷 Попробуй написать иначе.")
+            self.say(chat, self.v("none"))
             return
         if len(res) == 1:
             self.send_cover(chat, res[0])
@@ -213,43 +228,33 @@ class Music(Bot):
             return ""
 
     # — аудио —
-    def _yt(self, args: List[str], timeout: float) -> "core.Result":
-        cmd = ytdlp_cmd()
-        if not cmd:
-            return core.Result(127, "", "yt-dlp не установлен")
-        pc = []
-        try:
-            import nproxy
-            cfg = nproxy.load_config()
-            if cfg.enabled:
-                from nproxy.proxy import proxy_url
-                pc = ["--proxy", proxy_url(cfg)]
-        except Exception:  # noqa: BLE001
-            pass
-        cache = os.path.join(core.state_dir(self.id), "ytcache")      # домашней папки у службы нет
-        return core.run([*cmd, "--no-warnings", "--no-playlist", "--cache-dir", cache, *pc, *args], timeout)
-
-    NO_YT = ("❌ <b>yt-dlp не установлен на сервере.</b>\nНа VPS:\n"
-             "<code>sudo apt install ffmpeg pipx\nsudo PIPX_HOME=/opt/pipx PIPX_BIN_DIR=/usr/local/bin pipx install yt-dlp</code>")
+    def engine(self) -> Engine:
+        if self._engine is None:
+            def proxy() -> str:
+                try:
+                    import nproxy
+                    from nproxy.proxy import proxy_url
+                    c = nproxy.load_config()
+                    return proxy_url(c) if c.enabled else ""
+                except Exception:  # noqa: BLE001
+                    return ""
+            self._engine = Engine(self.id, int(self.cfg.opt("cache_mb", DEFAULT_CACHE_MB) or DEFAULT_CACHE_MB),
+                                  core.log if hasattr(core, "log") else print, proxy)
+            self._engine.clean_tmp()
+        return self._engine
 
     def audio_search(self, chat: int, query: str) -> None:
-        if not ytdlp_cmd():
-            self.say(chat, self.NO_YT)
-            return
+        threading.Thread(target=self._search_worker, args=(chat, query), daemon=True).start()   # главный цикл не блокируем
+
+    def _search_worker(self, chat: int, query: str) -> None:
         self.tg.chat_action(chat)
-        r = self._yt(["--flat-playlist", "--dump-json", f"ytsearch{SEARCH_N}:{query}"], 60)
-        items: List[Dict[str, Any]] = []
-        for line in r.out.splitlines():
-            try:
-                d = json.loads(line)
-            except ValueError:
-                continue
-            dur = d.get("duration")
-            if d.get("id") and (dur is None or dur <= MAX_SEARCH_SEC):
-                items.append({"id": d["id"], "title": d.get("title") or "?", "dur": dur,
-                              "by": d.get("channel") or d.get("uploader") or ""})
-        if not items:
-            self.say(chat, "Ничего не нашлось 🤷" if r.ok else f"❌ Поиск не удался:\n<pre>{esc(r.text[-300:])}</pre>")
+        try:
+            items, _ = self.engine().search(query)
+        except EngineError as exc:
+            self.say(chat, self.v("a_fail", err=esc(str(exc))))
+            return
+        except Exception as exc:  # noqa: BLE001
+            self.say(chat, self.v("a_fail", err=esc(redact(f"{type(exc).__name__}: {exc}"))))
             return
         self.results[chat] = items
         self.audio_page(chat, 0)
@@ -270,7 +275,7 @@ class Music(Bot):
             nav.append(("▶️", f"ap:{page + 1}"))
         if pages > 1:
             rows.append(nav)
-        text = "🎧 <b>Выбери трек</b>"
+        text = self.v("pick")
         if edit_id:
             try:
                 self.tg.edit_message(chat, edit_id, text, kb(rows))
@@ -280,67 +285,66 @@ class Music(Bot):
         self.say(chat, text, kb(rows))
 
     def audio_url(self, chat: int, url: str) -> None:
-        if not ytdlp_cmd():
-            self.say(chat, self.NO_YT)
+        vid = video_id(url)
+        if not vid:
+            self.say(chat, self.v("a_fail", err="не вижу в ссылке id видео"))
             return
-        r = self._yt(["--dump-single-json", "--skip-download", url], 60)
-        try:
-            d = json.loads(r.out.splitlines()[-1])
-        except (ValueError, IndexError):
-            self.say(chat, "❌ Не удалось получить информацию о видео.")
-            return
-        if (d.get("duration") or 0) > MAX_DIRECT_SEC:
-            self.say(chat, f"❌ Длиннее {MAX_DIRECT_SEC // 60} минут — не качаю.")
-            return
-        self.audio_get(chat, d["id"], d.get("title") or "", d.get("channel") or d.get("uploader") or "")
+        self.audio_get(chat, vid, "", "", url)
 
-    def audio_get(self, chat: int, vid: str, title: str, by: str) -> None:
-        if not re.fullmatch(r"[\w-]{6,20}", vid):
-            self.say(chat, "❌ Странный идентификатор видео.")
-            return
-        threading.Thread(target=self._audio_worker, args=(chat, vid, title, by), daemon=True).start()
+    def audio_get(self, chat: int, vid: str, title: str, by: str, url: Optional[str] = None) -> None:
+        threading.Thread(target=self._audio_worker, args=(chat, vid, title, by, url), daemon=True).start()
 
-    def _audio_worker(self, chat: int, vid: str, title: str, by: str) -> None:
-        path = os.path.join(self.audio_dir(), vid + ".mp3")
-        status = self.say(chat, "⏳ Качаю…")
+    def _send_cached_id(self, chat: int, vid: str, e: Engine, title: str, by: str) -> bool:
+        fid = e.file_id(vid)
+        if not fid:
+            return False
+        m = e.meta(vid) or {}
         try:
-            with self.dl_lock:                          # по одному, чтобы не уронить маленький VPS
-                if not os.path.exists(path):
-                    self.tg.chat_action(chat, "upload_document")
-                    r = self._yt(["-x", "--audio-format", "mp3", "--audio-quality", "256K",
-                                  "--match-filter", f"duration<={MAX_SEARCH_SEC}",
-                                  "-o", os.path.join(self.audio_dir(), "%(id)s.%(ext)s"),
-                                  "https://www.youtube.com/watch?v=" + vid], 420)
-                    if not os.path.exists(path):
-                        self.say(chat, f"❌ Не удалось скачать.\n<pre>{esc(r.text[-300:])}</pre>")
-                        return
+            self.tg.send_audio(chat, fid, title=m.get("title") or title, performer=m.get("by") or by)
+            return True
+        except TgError as exc:
+            if exc.code in (400, 404):                      # file_id протух/чужой — забываем и идём по локальному кэшу
+                e.drop_file_id(vid)
+                return False
+            raise
+
+    def _audio_worker(self, chat: int, vid: str, title: str, by: str, url: Optional[str]) -> None:
+        e = self.engine()
+        t0 = time.time()
+        status = None
+        try:
+            self.tg.chat_action(chat, "upload_voice")
+            if self._send_cached_id(chat, vid, e, title, by):
+                core_log(f"[perf] {vid} send_file_id={int((time.time() - t0) * 1000)}ms")
+                return
+            status = self.say(chat, self.v("downloading"))
+            res = e.get(vid, url, title, by)
+            t1 = time.time()
+            path = res["path"]
             if os.path.getsize(path) > 49 * 1024 * 1024:
-                self.say(chat, "❌ Файл больше 50 МБ — Telegram не даёт ботам отправлять такие.")
+                self.say(chat, self.v("a_fail", err="файл больше 50 МБ — Telegram не даёт ботам отправлять такие"))
                 return
             with open(path, "rb") as fh:
                 data = fh.read()
-            self.tg.send_audio(chat, (re.sub(r"[^\w .,()&'-]", "", title)[:80] + ".mp3" if title else vid + ".mp3", data),
-                               title=title, performer=by)
-            self.rotate()
+            name = (re.sub(r"[^\w .,()&'-]", "", res["title"] or vid)[:80].strip() or vid) + res["ext"]
+            sent = self.tg.send_audio(chat, (name, data), title=res["title"], performer=res["by"])
+            fid = ((sent or {}).get("audio") or {}).get("file_id")
+            if fid:
+                e.put_file_id(vid, fid)
+            core_log(f"[perf] {vid} upload={int((time.time() - t1) * 1000)}ms total={int((time.time() - t0) * 1000)}ms "
+                     f"cached_file={res['cached']} ext={res['ext']}")
+        except EngineError as exc:
+            self.say(chat, self.v("a_fail", err=esc(str(exc))))
         except (TgError, TgNetError) as exc:
-            self.say(chat, f"❌ Telegram: {esc(exc)}")
+            self.say(chat, self.v("a_fail", err="Telegram: " + esc(redact(str(exc)))))
         except Exception as exc:  # noqa: BLE001
-            self.say(chat, f"❌ {esc(type(exc).__name__)}: {esc(exc)}")
+            self.say(chat, self.v("a_fail", err=esc(redact(f"{type(exc).__name__}: {exc}"))))
         finally:
             if status:
                 try:
                     self.tg.call("deleteMessage", {"chat_id": chat, "message_id": status["message_id"]}, timeout=10)
                 except (TgError, TgNetError):
                     pass
-
-    def rotate(self) -> None:
-        d = self.audio_dir()
-        files = sorted((os.path.join(d, f) for f in os.listdir(d) if f.endswith(".mp3")), key=os.path.getmtime)
-        for f in files[:-KEEP_FILES]:
-            try:
-                os.unlink(f)
-            except OSError:
-                pass
 
     # — кнопки под сообщениями —
     def on_callback(self, cb: Dict[str, Any]) -> None:

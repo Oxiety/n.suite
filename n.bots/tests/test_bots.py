@@ -1,5 +1,5 @@
 """Тесты ботов на фейковых Telegram / GitHub (Git Data API) / iTunes / yt-dlp (локальный http.server)."""
-import base64, json, os, re, stat, sys, tempfile, threading, time, unittest
+import shutil, base64, json, os, re, stat, sys, tempfile, threading, time, unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -8,22 +8,24 @@ ROOT = tempfile.mkdtemp()
 os.environ["NBOTS_ROOT"] = ROOT
 os.environ["NPROXY_CONFIG"] = os.path.join(ROOT, "proxy.json")
 
-# фейковый yt-dlp: поиск отдаёт два ролика, скачивание кладёт mp3
+# фейковый yt-dlp: поиск отдаёт два ролика, скачивание кладёт m4a и считает запуски
 BIN = tempfile.mkdtemp()
+YTLOG = os.path.join(BIN, "calls.log")
 with open(os.path.join(BIN, "yt-dlp"), "w") as fh:
     fh.write('''#!/usr/bin/env python3
-import sys, json, os
+import sys, json, os, time
 a = sys.argv[1:]
+open(%r, "a").write(" ".join(a) + "\\n")
 if "--dump-json" in a:
     print(json.dumps({"id": "abcdefghijk", "title": "Live Forever", "duration": 276, "channel": "Oasis"}))
     print(json.dumps({"id": "zzzzzzzzzzz", "title": "Too long", "duration": 5000, "channel": "x"}))
-elif "--dump-single-json" in a:
-    print(json.dumps({"id": "abcdefghijk", "title": "Live Forever", "duration": 276}))
-elif "-x" in a:
+elif "--no-simulate" in a:
+    time.sleep(0.3)
     tpl = a[a.index("-o") + 1]
     vid = a[-1].split("v=")[-1]
-    open(tpl.replace("%(id)s", vid).replace("%(ext)s", "mp3"), "wb").write(b"ID3fake")
-''')
+    open(tpl.replace("%%(id)s", vid).replace("%%(ext)s", "m4a"), "wb").write(b"fakem4a" * 300)
+    print(json.dumps({"id": vid, "title": "Live Forever", "duration": 276, "channel": "Oasis"}))
+''' % YTLOG)
 os.chmod(os.path.join(BIN, "yt-dlp"), 0o755)
 os.environ["PATH"] = BIN + os.pathsep + os.environ["PATH"]
 
@@ -84,6 +86,10 @@ class H(BaseHTTPRequestHandler):
         LOG.append((method, raw))
         if method == "getFile":
             return self._send({"ok": True, "result": {"file_path": "docs/x.bin"}})
+        if method == "sendAudio":
+            if b'"audio": "BAD"' in raw:
+                return self._send({"ok": False, "error_code": 400, "description": "Bad Request: wrong file identifier"}, 400)
+            return self._send({"ok": True, "result": {"message_id": 2, "audio": {"file_id": "FID-1"}}})
         self._send({"ok": True, "result": {"username": "tbot", "message_id": 1}})
 
     def do_PATCH(self):
@@ -179,7 +185,7 @@ class T(unittest.TestCase):
         b = mk(sentinel.Sentinel, "sentinel", disk_percent=0)
         b.failed_units = lambda: []
         b.tick(); b.tick()
-        self.assertEqual(len([x for x in sent("sendMessage") if "Диск" in x["text"]]), 1)
+        self.assertEqual(len([x for x in sent("sendMessage") if "диск" in x["text"].lower()]), 1)
 
     # — n.music —
     def test_music_cover_via_button(self):
@@ -202,28 +208,135 @@ class T(unittest.TestCase):
         t = json.dumps(sent("sendMessage")[0], ensure_ascii=False)
         self.assertIn("genius.com", t); self.assertIn("авторским правом", t)
 
-    def test_music_audio_search_and_download(self):
-        b = mk(music.Music, "music")
-        b.handle_update(msg("🎧 Аудио")); b.handle_update(msg("oasis live forever"))
-        kbd = json.dumps(sent("sendMessage")[-1]["reply_markup"])
-        self.assertIn("au:0", kbd); self.assertNotIn("Too long", kbd)       # длинное отфильтровано
-        b.handle_update(cb("au:0"))
-        for _ in range(50):
-            if sent("sendAudio") or any(x[0] == "sendAudio" for x in LOG): break
+    COOKIES = ("# Netscape HTTP Cookie File\n.youtube.com\tTRUE\t/\tTRUE\t2000000000\tSID\tFAKE-TEST-VALUE\n"
+               ".youtube.com\tTRUE\t/\tTRUE\t2000000000\t__Secure-3PSID\tFAKE-TEST-VALUE\n")
+
+    def music_bot(self, cookies=True, **opts):
+        shutil.rmtree(core.state_dir("music"), ignore_errors=True)
+        open(YTLOG, "w").close()
+        b = mk(music.Music, "music", **opts)
+        e = b.engine()
+        if cookies:
+            open(e.cookies_path, "w").write(self.COOKIES)
+        return b
+
+    def wait(self, cond, n=80):
+        for _ in range(n):
+            if cond():
+                return True
             time.sleep(0.1)
-        self.assertTrue(any(x[0] == "sendAudio" for x in LOG))
+        return False
+
+    def audio_calls(self):
+        return [x for x in open(YTLOG).read().splitlines() if "--no-simulate" in x]
+
+    def test_music_audio_search_and_download(self):
+        b = self.music_bot()
+        b.handle_update(msg("🎧 Аудио")); b.handle_update(msg("oasis live forever"))
+        self.assertTrue(self.wait(lambda: any("au:0" in json.dumps(x) for x in sent("sendMessage"))))
+        kbd = json.dumps([x for x in sent("sendMessage") if "au:0" in json.dumps(x)][-1]["reply_markup"])
+        self.assertNotIn("Too long", kbd)
+        b.handle_update(cb("au:0"))
+        self.assertTrue(self.wait(lambda: any(x[0] == "sendAudio" for x in LOG)))
+        self.assertTrue(os.path.isfile(os.path.join(b.engine().audio_dir, "abcdefghijk.m4a")))   # родной m4a, без перекодирования
+        self.assertEqual(len(self.audio_calls()), 1)
+
+    def test_music_second_request_uses_file_id_without_download(self):
+        b = self.music_bot()
+        b.audio_get(42, "abcdefghijk", "Live Forever", "Oasis")
+        self.assertTrue(self.wait(lambda: b.engine().file_id("abcdefghijk")))
+        n = len([x for x in LOG if x[0] == "sendAudio"])
+        b.audio_get(42, "abcdefghijk", "Live Forever", "Oasis")
+        self.assertTrue(self.wait(lambda: len([x for x in LOG if x[0] == "sendAudio"]) == n + 1))
+        self.assertIn(b'"audio": "FID-1"', [x for x in LOG if x[0] == "sendAudio"][-1][1])
+        self.assertEqual(len(self.audio_calls()), 1)                    # повторно ничего не качали
+
+    def test_music_bad_file_id_falls_back_to_local_cache(self):
+        b = self.music_bot()
+        b.audio_get(42, "abcdefghijk", "Live Forever", "Oasis")
+        self.assertTrue(self.wait(lambda: b.engine().file_id("abcdefghijk")))
+        b.engine().put_file_id("abcdefghijk", "BAD")
+        n = len([x for x in LOG if x[0] == "sendAudio"])
+        b.audio_get(42, "abcdefghijk", "Live Forever", "Oasis")
+        self.assertTrue(self.wait(lambda: b.engine().file_id("abcdefghijk") == "FID-1"))
+        self.assertEqual(len([x for x in LOG if x[0] == "sendAudio"]), n + 2)    # неудачная попытка + отправка файла из кэша
+        self.assertEqual(len(self.audio_calls()), 1)
+
+    def test_music_parallel_same_track_downloads_once(self):
+        b = self.music_bot()
+        e = b.engine()
+        out = []
+        ts = [threading.Thread(target=lambda: out.append(e.get("abcdefghijk"))) for _ in range(4)]
+        [t.start() for t in ts]; [t.join() for t in ts]
+        self.assertEqual(len(self.audio_calls()), 1)
+        self.assertEqual(len(out), 4)
+
+    def test_music_search_is_cached(self):
+        b = self.music_bot()
+        e = b.engine()
+        e.search("Oasis Live Forever"); e.search("oasis  live forever")
+        self.assertEqual(len([x for x in open(YTLOG).read().splitlines() if "--dump-json" in x]), 1)
+
+    def test_music_cache_eviction_keeps_limit(self):
+        b = self.music_bot()
+        e = b.engine(); e.cache_mb = 50
+        for i in range(3):
+            p = os.path.join(e.audio_dir, f"vid0000000{i}.m4a")
+            open(p, "wb").write(b"x" * (30 * 1024 * 1024)); os.utime(p, (1000 + i, 1000 + i))
+        self.assertEqual(e.evict(), 2)
+        self.assertEqual(e.cache_info()[0], 1)
+
+    def test_music_requires_cookies(self):
+        b = self.music_bot(cookies=False)
+        b.audio_get(42, "abcdefghijk", "t", "")
+        self.assertTrue(self.wait(lambda: any("cookies.txt" in x["text"] for x in sent("sendMessage") if "text" in x)))
+        self.assertEqual(self.audio_calls(), [])                         # без cookies yt-dlp даже не запускается
+
+    def test_music_cookies_validation(self):
+        b = self.music_bot(cookies=False); e = b.engine()
+        p = e.cookies_path
+        self.assertEqual(e.cookies_status()[0], "missing")
+        open(p, "w").write(""); self.assertEqual(e.cookies_status()[0], "empty")
+        open(p, "w").write("garbage"); self.assertEqual(e.cookies_status()[0], "bad")
+        open(p, "w").write(self.COOKIES); self.assertEqual(e.cookies_status()[0], "ok")
+        self.assertNotIn("FAKE-TEST-VALUE", e.cookies_status()[1])
+
+    def test_redact_hides_secrets(self):
+        from nbots.audio import redact
+        t = redact("socks5://user:p%40ss@host:1080 Cookie: SID=abc 1234567:" + "A" * 35)
+        for bad in ("p%40ss", "SID=abc", "A" * 35):
+            self.assertNotIn(bad, t)
+
+    def test_conf_update_preserves_other_lines(self):
+        from nbots import audio
+        p = os.path.join(ROOT, "t.conf")
+        open(p, "w").write("# мой комментарий\n--proxy socks5://a:b@h:1\n--remote-components ejs:github\n--no-mtime\n")
+        audio.update_conf(p, {"proxy": "socks5://c:d@h:2", "cookies": "/x/c.txt"})
+        t = open(p).read()
+        self.assertIn("# мой комментарий", t); self.assertIn("--no-mtime", t); self.assertIn("--proxy socks5://c:d@h:2", t)
+        self.assertIn("--cookies /x/c.txt", t); self.assertNotIn("a:b@", t); self.assertTrue(os.path.exists(p + ".bak"))
+
+    def test_music_uwu_toggle(self):
+        b = self.music_bot()
+        self.assertNotIn(":3", b.v("uwu_off"))
+        b.handle_update(msg("/uwu on"))
+        self.assertTrue(b.uwu_on())
+        self.assertRegex(b.v("what", text="x"), r":3|UwU|♡|~")
+        b.handle_update(msg("🎀 uwu-режим"))
+        self.assertFalse(b.uwu_on())
 
     def test_music_audio_without_ytdlp(self):
-        old = music.ytdlp_cmd; music.ytdlp_cmd = lambda: None
+        from nbots import audio
+        old = audio.ytdlp_cmd; audio.ytdlp_cmd = lambda: None
         try:
-            b = mk(music.Music, "music"); b.handle_update(msg("/audio x"))
-            self.assertIn("yt-dlp не установлен", last_text())
+            b = self.music_bot(); b.audio_search(42, "x")
+            self.assertTrue(self.wait(lambda: any("yt-dlp не установлен" in x.get("text", "") for x in sent("sendMessage"))))
         finally:
-            music.ytdlp_cmd = old
+            audio.ytdlp_cmd = old
 
     def test_music_audio_rejects_bad_video_id(self):
-        b = mk(music.Music, "music"); b.audio_get(42, "../../etc/passwd", "t", "")
-        self.assertIn("идентификатор", last_text())
+        b = self.music_bot(); b.audio_get(42, "../../etc/passwd", "t", "")
+        self.assertTrue(self.wait(lambda: any("идентификатор" in x.get("text", "") for x in sent("sendMessage"))))
 
     # — northling: что нельзя —
     def test_northling_cannot_touch_site_text(self):
