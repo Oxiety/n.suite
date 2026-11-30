@@ -48,8 +48,8 @@ class MobileTests(unittest.TestCase):
         self.assertNotIn("Simple ToolKit", s)
 
     def test_tap_opens_menu_item(self):
-        # баннер(1) + пустая(1) + рамка(1): первый пункт на y=6, второй (Сайты) на y=7
-        s, st, raw = drive(["python3", "-B", "-m", "stk"], ["\x1b[<0;10;7M", 1.0], env(), rows=24, cols=44)
+        # баннер(1) + пустая(1) + рамка(1): первый пункт («Что случилось?») на y=6, «Панель» y=7, «Сайты» y=8
+        s, st, raw = drive(["python3", "-B", "-m", "stk"], ["\x1b[<0;10;8M", 1.0], env(), rows=24, cols=44)
         self.assertIn("Сайты", s.split("\n")[0])
 
     def test_footer_tap_is_keypress(self):
@@ -86,6 +86,50 @@ class FirewallTests(unittest.TestCase):
         self.assertIsNone(F.validate_source("203.0.113.0/24"))
         self.assertIsNotNone(F.validate_source("not-an-ip"))
         self.assertEqual(F.build_rule_cmd("allow", "80", "tcp", ""), ["ufw", "allow", "80/tcp"])
+
+
+class PeopleUiTests(unittest.TestCase):
+    def setUp(self):
+        setup_root()
+        os.makedirs(os.path.join(TMP, "etc/ssh"), exist_ok=True)
+        os.makedirs(os.path.join(TMP, "home/anna"), exist_ok=True)
+        with open(os.path.join(TMP, "etc/passwd"), "w") as fh:
+            fh.write("root:x:0:0:root:/root:/bin/bash\nanna:x:1000:1000::/home/anna:/bin/bash\n")
+        with open(os.path.join(TMP, "etc/group"), "w") as fh:
+            fh.write("root:x:0:\nsudo:x:27:anna\nanna:x:1000:\n")
+        with open(os.path.join(TMP, "etc/ssh/sshd_config"), "w") as fh:
+            fh.write("Port 2222\n")
+
+    def run_keys(self, keys, rows=30, cols=110):
+        s, st, raw = drive(["python3", "-B", "-m", "stk"], keys, env(), rows=rows, cols=cols)
+        self.assertNotIn("Traceback", raw)
+        return s
+
+    def test_whatsup_gives_verdict(self):
+        s = self.run_keys(["w"], rows=34)
+        self.assertTrue("Что случилось" in s and ("Всё в порядке" in s or "Работает, но" in s or "Есть что чинить" in s), s)
+
+    def test_users_list(self):
+        s = self.run_keys(["u"])
+        self.assertIn("Пользователи и группы", s); self.assertIn("anna", s); self.assertIn("sudo", s)
+
+    def test_ssh_wizard_explains_state_in_words(self):
+        s = self.run_keys(["k"])
+        self.assertIn("SSH-доступ", s); self.assertIn("2222", s); self.assertIn("ВКЛЮЧЁН", s)
+
+    def test_screens_fit_phone(self):
+        for k in ("w", "u", "k"):
+            s = self.run_keys([k], rows=24, cols=40)
+            for l in lines(s):
+                self.assertLessEqual(len(l.rstrip("\r")), 40, (k, l))
+
+    def test_cannot_disable_password_from_ui_without_key(self):
+        s = self.run_keys(["k", "\x1b[B", "\x1b[B", "\r", 0.5])      # третий пункт — отключение пароля
+        if os.geteuid() == 0:
+            self.assertIn("можно остаться без доступа", s)
+        else:
+            self.assertIn("администратора", s)
+        self.assertNotIn("00-stk-no-password", os.listdir(os.path.join(TMP, "etc/ssh")) if os.path.isdir(os.path.join(TMP, "etc/ssh")) else "")
 
 
 if __name__ == "__main__":
