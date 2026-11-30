@@ -24,6 +24,9 @@ HELP_EPILOG = """\
   dummy-nginx reload                  проверить конфиг и применить
   dummy-nginx show blog               показать конфиг
   dummy-nginx logs blog --error -n 50
+  dummy-nginx git add northling       сайт northling.space из GitHub (Oxiety/northling)
+  dummy-nginx git update northling    подтянуть новое  (--force — принудительно, --yes без вопросов)
+  dummy-nginx git undo northling      отменить последнее обновление
 """
 
 
@@ -69,7 +72,77 @@ def build_parser() -> argparse.ArgumentParser:
     ad.add_argument("--spa", action="store_true")
     ad.add_argument("--to", help="адрес для type=redirect")
     ad.add_argument("--no-start", action="store_true", help="создать, но не запускать")
+    g = sub.add_parser("git", help="сайты из GitHub: add / status / update / undo / unlink / list")
+    g.add_argument("action", choices=["list", "add", "status", "update", "undo", "unlink"])
+    g.add_argument("name", nargs="?")
+    g.add_argument("repo", nargs="?", help="владелец/репо; для готовых (northling) можно не указывать")
+    g.add_argument("--branch", default=None)
+    g.add_argument("--domain", action="append", default=[])
+    g.add_argument("--force", action="store_true", help="принудительно: сайт станет точной копией репозитория")
+    g.add_argument("--yes", action="store_true", help="не спрашивать подтверждения")
     return ap
+
+
+def _git_cmd(args) -> int:
+    from . import gitsite as G
+    from .gittui import plan_lines
+    a, name = args.action, args.name
+    if a == "list":
+        d = G.load()
+        for n, c in sorted(d.items()):
+            print(f"{n:<16}{G.short_repo(c['url']):<34}{c['branch']:<10}{(c.get('deployed') or '—')[:7]}")
+        if not d:
+            print("Пока нет сайтов из GitHub. Добавить: dummy-nginx git add northling")
+        return 0
+    if not name:
+        sys.stderr.write("Укажи имя сайта.\n")
+        return 2
+    if a == "add":
+        pre = G.PRESETS.get(name, {})
+        repo = args.repo or pre.get("repo")
+        branch = args.branch or pre.get("branch", "main")
+        if not repo:
+            sys.stderr.write("Укажи репозиторий: dummy-nginx git add NAME владелец/репо\n")
+            return 2
+        if E.get_site(name):
+            ok, msg = G.link(name, repo, branch)
+            if ok:
+                _p(f"Сайт «{name}» привязан к {repo}. Обновить: dummy-nginx git update {name}")
+                return 0
+        else:
+            doms = [d.lower() for d in (args.domain or pre.get("domains", []))]
+            ok, msg = G.create_site(name, repo, branch, doms)
+        _p(msg) if ok else sys.stderr.write(msg + "\n")
+        return 0 if ok else 1
+    if a == "undo":
+        ok, msg = G.undo(name)
+        _p(msg) if ok else sys.stderr.write(msg + "\n")
+        return 0 if ok else 1
+    if a == "unlink":
+        G.unlink(name)
+        _p("Отвязано, файлы сайта остались.")
+        return 0
+    if a == "status":
+        d = G.describe(name)
+        if not d:
+            sys.stderr.write("Сайт не привязан к GitHub.\n")
+            return 1
+        _p(f"{d['repo']} · ветка {d['branch']} · на сайте {d['deployed'] or '—'} {d['subject']}")
+    plan, err = G.make_plan(name, force=args.force)
+    if not plan:
+        sys.stderr.write(err + "\n")
+        return 1
+    for ln in plan_lines(plan):
+        _p(ln)
+    if a == "status" or plan.empty:
+        _p("Сайт актуален." if plan.empty else "Применить: dummy-nginx git update " + name)
+        return 0
+    if args.force and not args.yes:
+        sys.stderr.write("Принудительное обновление удаляет лишние файлы и правки на сервере. Добавь --yes, если уверен.\n")
+        return 1
+    ok, msg = G.apply(plan)
+    _p(msg) if ok else sys.stderr.write(msg + "\n")
+    return 0 if ok else 1
 
 
 def _find(name: str) -> E.Site:
@@ -115,6 +188,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
     core.ensure_root(["stk.nginx"] + argv)
     _need_nginx()
+    if args.cmd == "git":
+        return _git_cmd(args)
     if args.cmd == "list":
         sites = E.list_sites()
         if args.json:

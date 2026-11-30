@@ -37,7 +37,7 @@ config and one installer. There are **no external Python packages** — only the
 | **n.proxy** | Shared HTTP/HTTPS proxy library for network modules | 1.0.0 |
 | **n.ui** | Shared library: terminal UI, suite manifest, shared config | 1.1.0 |
 | **n.core** (`nsuite`) | Suite manager: install, update, remove, status | 1.0.0 |
-| **n.stk** (VPS STK 2) | Server control panel: nginx, services, ports, backups, firewall, users & SSH, diagnostics | 2.3.0 |
+| **n.stk** (VPS STK 2) | Server control panel: nginx, services, ports, backups, firewall, users & SSH, diagnostics | 2.4.0 |
 | **n.mail** | Mail client (terminal + web) on top of Postfix/Dovecot | 1.1.0 |
 | **n.bots** | Telegram bots: Sentinel (server watcher), n.music, Notes, website uploader | 1.3.0 |
 
@@ -175,6 +175,11 @@ certbot's timer.
 carries SSH is removed only after typing `SSH`; blocking the SSH port is forbidden. dummy-nginx knows about the firewall
 and offers to open a new site's port. Remember: cloud security groups work separately and above ufw, and Docker-published
 ports bypass ufw.
+
+**Sites from GitHub.** In Sites press `U` on a static site: *Update* (pulls new files, leaves anything the repo never had, e.g. server-side uploads),
+*Force update* (site becomes an exact copy of the repo) or *Undo last update*. `I` creates a site straight from a repo; preset: `Oxiety/northling → northling.space`.
+CLI: `stk sites git add northling`, `git update|status|undo|unlink|list`. The repo is cloned to a service folder (no `.git` on the site), symlinks are not
+published, a failed copy rolls itself back. Public repos only; no tokens are stored.
 
 **What happened? / Users / SSH access.** `W` (or `stk whatsup`) checks load, memory, disks, inodes, failed services, OOM kills and the
 nginx error log and explains what is wrong in plain words with a suggested next step; it changes nothing. `U` (`stk users`) lists users with
@@ -466,7 +471,7 @@ drift is caught immediately. Every change ships with a changelog entry and a ver
 | **n.proxy** | Общая библиотека HTTP/HTTPS-прокси для сетевых модулей | 1.0.0 |
 | **n.ui** | Общая библиотека: терминальный интерфейс, манифест набора, общий конфиг | 1.1.0 |
 | **n.core** (`nsuite`) | Менеджер набора: установка, обновление, удаление, статус | 1.0.0 |
-| **n.stk** (VPS STK 2) | Пульт управления сервером: nginx, службы, порты, бэкапы, файрвол, пользователи и SSH, диагностика | 2.3.0 |
+| **n.stk** (VPS STK 2) | Пульт управления сервером: nginx, службы, порты, бэкапы, файрвол, пользователи и SSH, диагностика | 2.4.0 |
 | **n.mail** | Почтовый клиент (терминал + веб) поверх Postfix/Dovecot | 1.1.0 |
 | **n.bots** | Telegram-боты: Сторож, n.music, Заметки, загрузка на сайт | 1.3.0 |
 
@@ -602,6 +607,11 @@ dummy-nginx stop blog ; dummy-nginx start blog ; dummy-nginx reload
 правило с SSH удаляется только после ввода слова `SSH`; блокировка порта SSH запрещена. dummy-nginx знает про файрвол: если
 порт нового сайта закрыт, предложит открыть. Помни: Security Group облака работает отдельно и выше ufw, а порты Docker
 публикуются в обход ufw.
+
+**Сайты из GitHub.** В разделе «Сайты» на статическом сайте жми `U`: **Обновить** (подтянуть новое; то, чего в репозитории никогда не было, например загрузки на сервере, не трогается),
+**Принудительно** (сайт станет точной копией репозитория) или **Отменить** последнее обновление. `I` — создать сайт сразу из репозитория; готовый вариант:
+`Oxiety/northling → northling.space`. Командная строка: `stk sites git add northling`, `git update|status|undo|unlink|list`. Репозиторий клонируется в
+служебную папку (`.git` на сайт не попадает), символические ссылки не выкладываются, при сбое копирования всё откатывается само. Только публичные репозитории, токены не хранятся.
 
 **Что случилось? / Пользователи / SSH-доступ.** `W` (или `stk whatsup`) смотрит нагрузку, память, диски, inodes, упавшие службы, убийства
 по нехватке памяти и журнал ошибок nginx и объясняет по-человечески, что не так и что делать; ничего не меняет. `U` (`stk users`) — пользователи с
