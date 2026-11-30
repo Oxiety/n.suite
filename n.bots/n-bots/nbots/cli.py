@@ -15,6 +15,7 @@ HELP = f"""\
   nbots logs ID [N]     последние N строк журнала
   nbots run ID          запустить бота в foreground (для отладки)
   nbots new             добавить своего бота
+  nbots sentinel allow СЛУЖБЫ   разрешить Сторожу кнопку «Перезапустить» для этих служб
   nbots music setup|doctor|bench   мастер, диагностика и замер n.music
   nbots proxy           настроить общий HTTP-прокси
   nbots proxy off       отключить прокси
@@ -51,6 +52,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         except (KeyboardInterrupt, EOFError):
             pass
         return 0
+    if cmd == "sentinel":
+        from . import restart_acl
+        return restart_acl.cli(argv[1:])
     if cmd == "music":
         return music_cmd(argv[1:])
     if cmd == "new":

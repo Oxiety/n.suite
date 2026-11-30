@@ -39,7 +39,7 @@ config and one installer. There are **no external Python packages** — only the
 | **n.core** (`nsuite`) | Suite manager: install, update, remove, status | 1.0.0 |
 | **n.stk** (VPS STK 2) | Server control panel: nginx, services, ports, backups, firewall, users & SSH, diagnostics | 2.3.0 |
 | **n.mail** | Mail client (terminal + web) on top of Postfix/Dovecot | 1.1.0 |
-| **n.bots** | Telegram bots: Sentinel (server watcher), n.music, website uploader | 1.1.0 |
+| **n.bots** | Telegram bots: Sentinel (server watcher), n.music, Notes, website uploader | 1.3.0 |
 
 Requirements: Ubuntu 22.04/24.04, Python 3.10+ (preinstalled), `sudo`. Optional extras are named where they matter
 (`certbot`, `ufw`, `ffmpeg` + `yt-dlp`, Pillow).
@@ -279,7 +279,8 @@ served; everyone else gets an answer only to `/id`.
 
 | Bot | What it does |
 |---|---|
-| **Sentinel** | A Swiss-army knife for the VPS. 📊 Summary shows load, RAM, disk, swap, services, network, SSL, SSH brute-force, OOM, updates, temperature — and turns the checkmarks into a **health score from 1.0 to 5.0 ★** (*Все отлично!* · *Минорные сбои* · *Умеренные сбои* · *Серьезные сбои* · *VPS'у очень плохо*). Sends alerts, **notifications when the VPS boots or shuts down** (reboot vs. power-off; a crash is detected too), new SSH logins, optional quiet hours and a morning digest. 🛠 Settings (in the chat): every alert toggle, thresholds ➖/➕, SSL domains, watched services. 🧰 More: network, SSL, updates, hardware, errors, OOM. Read-only: it cannot manage the server. |
+| **Sentinel** | A Swiss-army knife for the VPS. 📊 Summary shows load, RAM, disk, swap, services, network, SSL, SSH brute-force, OOM, updates, temperature — and turns the checkmarks into a **health score from 1.0 to 5.0 ★** (*Все отлично!* · *Минорные сбои* · *Умеренные сбои* · *Серьезные сбои* · *VPS'у очень плохо*). Sends alerts, **notifications when the VPS boots or shuts down** (reboot vs. power-off; a crash is detected too), new SSH logins, optional quiet hours and a morning digest. 🛠 Settings (in the chat): every alert toggle, thresholds ➖/➕, SSL domains, watched services. 🧰 More: network, SSL, updates, hardware, errors, OOM. Read-only, except for a ♻️ Restart button for services the root admin explicitly allowed (`sudo nbots sentinel allow nginx docker`, enforced by a polkit rule). |
+| **Notes** | Send text, files, photos or voice — it is saved. "напомни завтра в 9 …", "через 2 часа", "каждый понедельник" sets a reminder with ✅ / ⏰ snooze buttons. Tags, search, export. |
 | **n.music** | 🖼 Cover (max-size album art via Apple/iTunes Search, no key) · 📝 Lyrics (links to Genius/Google, a short snippet via Musixmatch if you set a key) · 🎧 Audio (YouTube search → native m4a, cached) · 🎀 uwu mode. Just type a title and the bot asks what to do with it; a YouTube link works directly. |
 | **northling.space** | An everyday tool for a static site stored in GitHub: 🎨 Art · 📷 Photo · 🎵 Music · ✏️ Edit · ⚙️ Status — or just send a picture. Details below. |
 
@@ -410,7 +411,7 @@ token validation, the bots, GitHub and yt-dlp. Config: `/etc/n-suite/proxy.json`
 ## Security model
 
 - Bots: private chats only, Telegram-ID allow-list, tokens masked in logs/UI, config `640 root:nbots`, hardened systemd units.
-- Sentinel is read-only; the site bot can write only to a fixed list of data files and the uploads folder.
+- Sentinel is read-only except restarting services allow-listed by root (polkit rule: `restart` verb only, those units only); the site bot can write only to a fixed list of data files and the uploads folder.
 - n.mail: signed cookies, brute-force lockout, CSRF protection, sanitised HTML, remote images off, password only in memory.
 - STK: every config change is validated and rolled back on failure; SSH and firewall guard rails; audit log.
 - STK and `nsuite` run with root rights — do not give `sudo` to people you do not trust.
@@ -467,7 +468,7 @@ drift is caught immediately. Every change ships with a changelog entry and a ver
 | **n.core** (`nsuite`) | Менеджер набора: установка, обновление, удаление, статус | 1.0.0 |
 | **n.stk** (VPS STK 2) | Пульт управления сервером: nginx, службы, порты, бэкапы, файрвол, пользователи и SSH, диагностика | 2.3.0 |
 | **n.mail** | Почтовый клиент (терминал + веб) поверх Postfix/Dovecot | 1.1.0 |
-| **n.bots** | Telegram-боты: Сторож, n.music, загрузка на сайт | 1.1.0 |
+| **n.bots** | Telegram-боты: Сторож, n.music, Заметки, загрузка на сайт | 1.3.0 |
 
 Нужны: Ubuntu 22.04/24.04, Python 3.10+ (уже есть), `sudo`. Необязательные дополнения названы там, где они нужны
 (`certbot`, `ufw`, `ffmpeg` + `yt-dlp`, Pillow).
@@ -705,7 +706,8 @@ nmail send -t КОМУ -s ТЕМА [-a ФАЙЛ] < текст.txt     для с�
 
 | Бот | Что делает |
 |---|---|
-| **Сторож** | Швейцарский нож для VPS. 📊 Сводка показывает нагрузку, RAM, диск, swap, службы, сеть, SSL, подбор SSH, OOM, обновления, температуру — и по галочкам строит **оценку здоровья от 1.0 до 5.0 ★** (*Все отлично!* · *Минорные сбои* · *Умеренные сбои* · *Серьезные сбои* · *VPS'у очень плохо*). Шлёт тревоги, **уведомления о включении и выключении VPS** (перезагрузка или выключение; внезапный сбой тоже заметит), о новых SSH-входах, есть тихие часы и утренняя сводка. 🛠 Настройки (прямо в чате): каждая тревога, пороги ➖/➕, SSL-домены, какие службы отслеживать. 🧰 Ещё: сеть, SSL, обновления, железо, ошибки, OOM. Только читает — управлять сервером не может. |
+| **Сторож** | Швейцарский нож для VPS. 📊 Сводка показывает нагрузку, RAM, диск, swap, службы, сеть, SSL, подбор SSH, OOM, обновления, температуру — и по галочкам строит **оценку здоровья от 1.0 до 5.0 ★** (*Все отлично!* · *Минорные сбои* · *Умеренные сбои* · *Серьезные сбои* · *VPS'у очень плохо*). Шлёт тревоги, **уведомления о включении и выключении VPS** (перезагрузка или выключение; внезапный сбой тоже заметит), о новых SSH-входах, есть тихие часы и утренняя сводка. 🛠 Настройки (прямо в чате): каждая тревога, пороги ➖/➕, SSL-домены, какие службы отслеживать. 🧰 Ещё: сеть, SSL, обновления, железо, ошибки, OOM. Только читает; единственное исключение — кнопка 🔄 для служб, которые ты разрешил сам (`sudo nbots sentinel allow nginx docker`, держится на правиле polkit). |
+| **Заметки** | Пиши, пересылай, кидай фото/файлы/голосовые — всё сохраняется. «напомни завтра в 9 …», «через 2 часа», «каждый понедельник» — придёт напоминание с кнопками ✅ / ⏰ отложить. Теги, поиск, экспорт. |
 | **n.music** | 🖼 Обложка (максимальный размер, Apple/iTunes Search, ключ не нужен) · 📝 Текст (ссылки на Genius/Google, короткий фрагмент через Musixmatch, если задан ключ) · 🎧 Аудио (поиск на YouTube → родной m4a, с кэшем) · 🎀 uwu-режим. Можно просто написать название — бот спросит, что с ним сделать; ссылку на YouTube можно кинуть сразу. |
 | **northling.space** | Ежедневная тулза для статического сайта в GitHub: 🎨 Арт · 📷 Фотка · 🎵 Музыка · ✏️ Править · ⚙️ Статус — или просто кинь картинку. Подробно ниже. |
 
@@ -838,7 +840,7 @@ sudo nbots music bench     # замер поиска / холодной загр
 
 - Боты: только личные чаты, белый список Telegram ID, токены маскируются в логах и интерфейсе, конфиги `640 root:nbots`,
   усиленные юниты systemd.
-- Сторож только читает; бот сайта пишет лишь в фиксированный список файлов данных и папку загрузок.
+- Сторож только читает, кроме перезапуска служб из списка root (правило polkit: только `restart`, только эти службы); бот сайта пишет лишь в фиксированный список файлов данных и папку загрузок.
 - n.mail: подписанные cookie, блокировка подбора, защита от CSRF, очистка HTML, внешние картинки выключены, пароль только в памяти.
 - STK: каждое изменение конфигов проверяется и откатывается при ошибке; защита SSH и файрвола; журнал изменений.
 - STK и `nsuite` работают с правами root — не выдавай `sudo` тем, кому не доверяешь.

@@ -15,6 +15,7 @@ import time
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from ..bot import Bot
+from .. import restart_acl
 from ..core import run
 from ..tg import TgError, TgNetError, esc, kb
 
@@ -179,6 +180,7 @@ class Sentinel(Bot):
         self.slow: Dict[str, Check] = {}
         self.slow_ts = 0.0
         self.ticks = 0
+        self.restarts: Dict[str, List[float]] = {}
 
     # — настройки —
     def pref(self, key: str) -> Any:
@@ -509,10 +511,14 @@ class Sentinel(Bot):
     def cmd_services(self, msg: Dict[str, Any], args: str) -> None:
         c = self.chk_services()
         watched = ", ".join(u.replace(".service", "") for u in self.watched_units()) or "—"
+        allowed = restart_acl.load()
+        note = ("\n<i>Могу перезапустить: " + esc(", ".join(u.replace(".service", "") for u in allowed)) + "</i>") if allowed else \
+               "\n<i>Кнопки «Перезапустить» включает админ: sudo nbots sentinel allow nginx docker</i>"
+        mk = self.restart_markup(allowed) if allowed else None
         if c.status == "ok":
-            self.say(msg["chat"]["id"], f"✅ Все службы на месте.\n<i>Слежу за: {esc(watched)}</i>")
+            self.say(msg["chat"]["id"], f"✅ Все службы на месте.\n<i>Слежу за: {esc(watched)}</i>" + note, mk)
         else:
-            self.say(msg["chat"]["id"], f"🚨 <b>Есть проблемы:</b> {esc(c.text)}\n<i>Слежу за: {esc(watched)}</i>")
+            self.say(msg["chat"]["id"], f"🚨 <b>Есть проблемы:</b> {esc(c.text)}\n<i>Слежу за: {esc(watched)}</i>" + note, mk)
 
     def cmd_ports(self, msg: Dict[str, Any], args: str) -> None:
         r = run(["ss", "-tulnH"])
@@ -655,6 +661,8 @@ class Sentinel(Bot):
         self.tg.answer_callback(cb["id"])
         if data.startswith("mo:"):
             self.say(chat, self.more_text(data[3:]))
+        elif data.startswith("sr:"):
+            self.do_restart(chat, data[3:])
         elif data.startswith("sg:"):
             self.on_setting(data[3:], chat, mid, user)
 
@@ -702,8 +710,36 @@ class Sentinel(Bot):
         h = dt.datetime.now().hour
         return (f <= h or h < t) if f > t else (f <= h < t)
 
-    def tell(self, text: str) -> None:
-        self.notify_owners(text, silent=self.quiet_now())
+    def tell(self, text: str, markup: Optional[Dict[str, Any]] = None) -> None:
+        self.notify_owners(text, silent=self.quiet_now(), markup=markup)
+
+    # — перезапуск (только то, что разрешил root через `nbots sentinel allow`) —
+    def restartable(self, unit: str) -> bool:
+        return unit in restart_acl.load()
+
+    def restart_markup(self, units: List[str]) -> Optional[Dict[str, Any]]:
+        rows = [[(f"🔄 Перезапустить {u.replace('.service', '')}", "sr:" + u)] for u in units if self.restartable(u)][:4]
+        return kb(rows) if rows else None
+
+    def do_restart(self, chat: int, unit: str) -> None:
+        if not self.restartable(unit):
+            self.say(chat, "Эту службу мне перезапускать не разрешено. Разрешить может только админ: <code>sudo nbots sentinel allow …</code>")
+            return
+        hist = [t for t in self.restarts.get(unit, []) if time.time() - t < 600]
+        if len(hist) >= 3:
+            self.say(chat, f"Я уже трижды перезапускал <code>{esc(unit)}</code> за 10 минут — дальше нет смысла. Нужно смотреть журнал.")
+            return
+        self.restarts[unit] = hist + [time.time()]
+        self.say(chat, f"🔄 Перезапускаю <code>{esc(unit)}</code>…")
+        r = run(["systemctl", "restart", unit], timeout=60)
+        time.sleep(2)
+        ok = r.ok and self.unit_active(unit)
+        print(f"restart {unit}: {'ok' if ok else 'fail'}", flush=True)
+        if ok:
+            self.say(chat, f"✅ <code>{esc(unit)}</code> снова работает.")
+        else:
+            tail = run(["journalctl", "-q", "--no-pager", "-u", unit, "-n", "6", "-o", "cat"], timeout=15).out
+            self.say(chat, f"❌ <code>{esc(unit)}</code> не поднялась. {esc((r.err or '').strip()[:150])}\n<pre>{esc(tail[-600:] or 'журнал пуст')}</pre>")
 
     def raise_alert(self, key: str, text: str) -> None:
         now = time.time()
@@ -747,7 +783,7 @@ class Sentinel(Bot):
             failed = set(self.failed_units()) | {u for u in self.watched_units() if not self.unit_active(u)}
             if self.prev_failed is not None:
                 for u in sorted(failed - self.prev_failed):
-                    self.tell(self.v("a.services", u=esc(u.replace(".service", ""))))
+                    self.tell(self.v("a.services", u=esc(u.replace(".service", ""))), self.restart_markup([u]))
                 for u in sorted(self.prev_failed - failed):
                     self.tell(self.v("a.services_ok", u=esc(u.replace(".service", ""))))
             self.prev_failed = failed

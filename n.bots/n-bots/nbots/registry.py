@@ -27,6 +27,9 @@ class Spec:
         if self.id == "music":
             from .bots.music import Music
             return Music
+        if self.id == "notes":
+            from .bots.notes import Notes
+            return Notes
         from .bots.northling import Northling
         return Northling
 
@@ -41,6 +44,8 @@ SPECS: List[Spec] = [
         Field("musixmatch_key", "Ключ Musixmatch (необязательно)", "", True, "для коротких фрагментов текста"),
         Field("cache_mb", "Лимит кэша аудио, МБ", "500", False, "старые треки вытесняются сами"),
         Field("uwu", "uwu-режим по умолчанию? (yes/no)", "no", False, "переключается и в боте: /uwu")]),
+    Spec("notes", "Заметки", "Заметки, файлы и напоминания («завтра в 9», «каждый понедельник»).", [
+        Field("tz", "Часовой пояс", "Europe/Vilnius", False, "для напоминаний")]),
     Spec("northling", "northling.space", "Заливка артов, фоток и музыки на сайт без админки.", [
         Field("github_token", "GitHub-токен (Contents: read and write)", "", True),
         Field("repo", "Репозиторий", "Oxiety/northling"),

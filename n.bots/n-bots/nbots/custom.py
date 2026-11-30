@@ -17,7 +17,7 @@ from .core import CONFIG_DIR, P, SERVICE_USER, atomic_write
 
 CUSTOM_DIR = P(os.path.join(CONFIG_DIR, "custom-bots"))
 ID_RE = re.compile(r"^[a-z][a-z0-9-]{1,23}$")
-RESERVED = {"sentinel", "music", "northling", "custom", "all"}
+RESERVED = {"sentinel", "music", "northling", "notes", "custom", "all"}
 
 SCRIPT_TEMPLATE = '''"""Свой бот «{title}». Файл можно править: после правки — sudo nbots restart {id}."""
 from nbots.bot import Bot
