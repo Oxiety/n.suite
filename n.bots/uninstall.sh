@@ -10,6 +10,7 @@ if [ -z "$DEST" ] && command -v systemctl >/dev/null; then
 fi
 rm -f "$DEST/etc/systemd/system/n-bot@.service"
 rm -rf "$DEST/etc/systemd/system/n-bot@sentinel.service.d"
+rm -f "$DEST/etc/polkit-1/rules.d/49-n-bots-sentinel.rules"
 [ -z "$DEST" ] && command -v systemctl >/dev/null && systemctl daemon-reload || true
 grep -q "n.suite-managed" "$DEST/usr/local/bin/nbots" 2>/dev/null && rm -f "$DEST/usr/local/bin/nbots"
 rm -rf "$DEST/opt/n-suite"

@@ -34,7 +34,7 @@
       "title": "n.bots", "kind": "app", "dir": "n.bots", "pkg": "nbots", "pkgpath": "n.bots/n-bots/nbots",
       "desc": "Telegram-боты: Сторож, n.music, загрузка файлов на сайт",
       "base": "/opt/n-suite", "bins": ["nbots"],
-      "units": ["n-bot@sentinel.service", "n-bot@music.service", "n-bot@northling.service"],
+      "units": ["n-bot@sentinel.service", "n-bot@music.service", "n-bot@northling.service", "n-bot@notes.service"],
       "requires": ["ui", "proxy"]
     }
   }

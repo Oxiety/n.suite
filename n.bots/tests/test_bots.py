@@ -31,6 +31,24 @@ elif "--no-simulate" in a:
     print(json.dumps({"id": vid, "title": "Live Forever", "duration": 276, "channel": "Oasis"}))
 ''' % YTLOG)
 os.chmod(os.path.join(BIN, "yt-dlp"), 0o755)
+
+# фейковый systemctl: restart пишет в журнал, is-active смотрит в файл-состояние
+SCLOG = os.path.join(BIN, "systemctl.log")
+with open(os.path.join(BIN, "systemctl"), "w") as fh:
+    fh.write('''#!/usr/bin/env python3
+import sys, os
+a = sys.argv[1:]
+log = %r
+if a[:1] == ["restart"]:
+    open(log, "a").write("restart " + a[1] + "\\n")
+    sys.exit(1 if os.environ.get("FAKE_RESTART_FAIL") else 0)
+if a[:1] == ["is-active"]:
+    sys.exit(3 if os.environ.get("FAKE_RESTART_FAIL") else 0)
+if a[:1] == ["list-unit-files"]:
+    print("nginx.service enabled"); print("docker.service enabled"); print("ssh.service enabled"); sys.exit(0)
+sys.exit(0)
+''' % SCLOG)
+os.chmod(os.path.join(BIN, "systemctl"), 0o755)
 os.environ["PATH"] = BIN + os.pathsep + os.environ["PATH"]
 
 LOG, FILES, BLOBS, GHLOG = [], {}, {}, []
@@ -111,7 +129,7 @@ threading.Thread(target=srv.serve_forever, daemon=True).start()
 os.environ.update(NBOTS_TG_API=URL, NBOTS_ITUNES_API=URL, NBOTS_GITHUB_API=URL)
 
 from nbots import core, tg, registry  # noqa: E402
-from nbots.bots import music, northling, sentinel  # noqa: E402
+from nbots.bots import music, northling, notes, sentinel  # noqa: E402
 
 
 def mk(cls, bid, **opts):
@@ -162,7 +180,7 @@ class T(unittest.TestCase):
         self.assertIn(b"7", LOG[0][1])
 
     def test_start_shows_reply_keyboard_in_every_bot(self):
-        for cls, bid in ((sentinel.Sentinel, "sentinel"), (music.Music, "music"), (northling.Northling, "northling")):
+        for cls, bid in ((sentinel.Sentinel, "sentinel"), (music.Music, "music"), (northling.Northling, "northling"), (notes.Notes, "notes")):
             LOG.clear()
             b = mk(cls, bid)
             b.handle_update(msg("/start"))
@@ -190,6 +208,65 @@ class T(unittest.TestCase):
         b.failed_units = lambda: []
         b.tick(); b.tick()
         self.assertEqual(len([x for x in sent("sendMessage") if "диск" in x["text"].lower()]), 1)
+
+
+    # — Сторож: перезапуск —
+    def test_restart_acl_cli_and_rule(self):
+        from nbots import restart_acl as ra
+        import io, contextlib
+        def run_cli(*a):
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = ra.cli(list(a))
+            return rc, buf.getvalue()
+        self.assertEqual(ra.load(), [])
+        rc, out = run_cli("allow", "nginx", "docker")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(ra.load(), ["docker.service", "nginx.service"])
+        rule = open(ra.RULE_PATH).read()
+        self.assertIn('"nginx.service"', rule); self.assertIn('verb == "restart"', rule)
+        self.assertNotIn("ssh", rule)
+        rc, out = run_cli("allow", "ssh")                       # запрещённое — отказ, ничего не меняется
+        self.assertEqual(rc, 1); self.assertEqual(ra.load(), ["docker.service", "nginx.service"])
+        rc, out = run_cli("allow", "n-bot@sentinel")
+        self.assertEqual(rc, 1)
+        rc, out = run_cli("allow", "nginx; rm -rf /")
+        self.assertEqual(rc, 1)
+        rc, out = run_cli("allow", "ghost")                     # несуществующая
+        self.assertEqual(rc, 1)
+        rc, out = run_cli("allow", "--clear")
+        self.assertEqual((rc, ra.load()), (0, [])); self.assertFalse(os.path.exists(ra.RULE_PATH))
+
+    def test_sentinel_restart_button(self):
+        from nbots import restart_acl as ra
+        ra.apply(["nginx.service"])
+        try:
+            open(SCLOG, "w").close()
+            b = mk(sentinel.Sentinel, "sentinel")
+            mk_ = b.restart_markup(["nginx.service", "docker.service"])
+            self.assertIn("sr:nginx.service", json.dumps(mk_)); self.assertNotIn("docker", json.dumps(mk_))
+            b.handle_update(cb("sr:nginx.service"))
+            self.assertIn("restart nginx.service", open(SCLOG).read())
+            self.assertIn("снова работает", " ".join(x["text"] for x in sent("sendMessage")))
+            LOG.clear()
+            b.handle_update(cb("sr:docker.service"))             # не из списка — отказ, systemctl не трогаем
+            self.assertNotIn("docker", open(SCLOG).read())
+            self.assertIn("не разрешено", last_text())
+            LOG.clear()
+            for _ in range(3): b.handle_update(cb("sr:nginx.service"))
+            self.assertIn("трижды", last_text())                  # лимит 3 за 10 минут
+            self.assertEqual(open(SCLOG).read().count("restart nginx"), 3)
+            LOG.clear(); b.restarts.clear()
+            os.environ["FAKE_RESTART_FAIL"] = "1"
+            try:
+                b.handle_update(cb("sr:nginx.service"))
+            finally:
+                del os.environ["FAKE_RESTART_FAIL"]
+            self.assertIn("не поднялась", last_text())
+            LOG.clear()
+            b.handle_update(msg("⚙️ Сервисы") if "⚙️ Сервисы" in b.BUTTONS else msg("/services", uid=42))
+        finally:
+            ra.apply([])
 
     # — n.music —
     def test_music_cover_via_button(self):
@@ -453,6 +530,92 @@ class T(unittest.TestCase):
         rows = dict(ms.bench(e, "oasis live forever", lambda s: None))
         self.assertLess(rows["повторный запрос (кэш файла)"], 100)
         self.assertEqual(len(self.audio_calls()), 1)
+
+    # — Заметки и напоминания —
+    def notes_bot(self):
+        shutil.rmtree(core.state_dir("notes"), ignore_errors=True)
+        LOG.clear()
+        return mk(notes.Notes, "notes", tz="Europe/Vilnius")
+
+    def test_notes_plain_text_is_saved_and_listed(self):
+        b = self.notes_bot()
+        b.handle_update(msg("купить молоко #дом"))
+        self.assertIn("№1", last_text()); self.assertEqual(b.store.all()[0]["tags"], ["дом"])
+        b.handle_update(msg("📋 Заметки"))
+        self.assertIn("купить молоко", json.dumps(sent("sendMessage")[-1]["reply_markup"], ensure_ascii=False))
+
+    def test_notes_survive_restart(self):
+        b = self.notes_bot(); b.handle_update(msg("важная мысль"))
+        b2 = mk(notes.Notes, "notes"); self.assertEqual(b2.store.all()[0]["text"], "важная мысль")
+
+    def test_notes_remind_phrase_sets_reminder_and_strips_time(self):
+        b = self.notes_bot(); b.handle_update(msg("напомни через 20 минут выпить воду"))
+        n = b.store.all()[0]
+        self.assertEqual(n["text"], "выпить воду"); self.assertTrue(n["rem"])
+        self.assertAlmostEqual(n["rem"]["at"], time.time() + 1200, delta=90)
+
+    def test_notes_reminder_fires_once_and_repeats(self):
+        b = self.notes_bot(); b.handle_update(msg("дело"))
+        n = b.store.all()[0]
+        n["rem"] = {"at": int(time.time()) - 10, "repeat": None, "sent": 0}
+        LOG.clear(); b.tick(); b.tick()
+        fired = [x for x in sent("sendMessage") if "Напоминаю" in x["text"]]
+        self.assertEqual(len(fired), 1)                                   # второй тик не дублирует
+        self.assertIn("rd:", json.dumps(fired[0]["reply_markup"]))
+        n["rem"] = {"at": int(time.time()) - 10, "repeat": {"kind": "daily", "h": 9, "m": 0}, "sent": 0}
+        LOG.clear(); b.tick()
+        self.assertEqual(len([x for x in sent("sendMessage") if "Напоминаю" in x["text"]]), 1)
+        self.assertGreater(n["rem"]["at"], time.time())                   # повтор переехал на завтра
+
+    def test_notes_late_reminder_is_marked(self):
+        b = self.notes_bot(); b.handle_update(msg("дело")); n = b.store.all()[0]
+        n["rem"] = {"at": int(time.time()) - 7200, "repeat": None, "sent": 0}
+        LOG.clear(); b.tick()
+        self.assertIn("опоздал", [x for x in sent("sendMessage")][0]["text"])
+
+    def test_notes_snooze_done_and_delete(self):
+        b = self.notes_bot(); b.handle_update(msg("дело")); i = b.store.all()[0]["id"]
+        b.handle_update(cb(f"rs:{i}:600")); self.assertAlmostEqual(b.store.get(i)["rem"]["at"], time.time() + 600, delta=90)
+        b.handle_update(cb(f"rd:{i}")); self.assertTrue(b.store.get(i)["done"]); self.assertIsNone(b.store.get(i)["rem"])
+        b.handle_update(cb(f"ny:{i}")); self.assertIsNone(b.store.get(i))
+
+    def test_notes_when_dialog_retries_on_garbage(self):
+        b = self.notes_bot(); b.handle_update(msg("дело")); i = b.store.all()[0]["id"]
+        b.handle_update(cb(f"nw:{i}")); b.handle_update(msg("абракадабра"))
+        self.assertIn("Не понял", last_text()); self.assertIsNone(b.store.get(i)["rem"])
+        b.handle_update(msg("завтра в 9")); self.assertTrue(b.store.get(i)["rem"])
+
+    def test_notes_attachment_saved_as_file_id(self):
+        b = self.notes_bot(); b.handle_update(msg("", photo=[{"file_id": "S"}, {"file_id": "BIG"}], caption="закат"))
+        n = b.store.all()[0]; self.assertEqual(n["att"]["file_id"], "BIG"); self.assertEqual(n["text"], "закат")
+
+    def test_notes_search_tags_export(self):
+        b = self.notes_bot(); b.handle_update(msg("идея про сайт #идеи")); b.handle_update(msg("список покупок"))
+        b.handle_update(msg("🔎 Поиск")); b.handle_update(msg("сайт"))
+        self.assertIn("идея про сайт", json.dumps(sent("sendMessage")[-1]["reply_markup"], ensure_ascii=False))
+        b.handle_update(cb("lt:идеи:0")); b.handle_update(cb("ex"))
+        self.assertTrue(any(x[0] == "sendDocument" for x in LOG))
+
+    def test_notes_timezone_validation(self):
+        b = self.notes_bot(); b.handle_update(cb("tz")); b.handle_update(msg("Mars/Base"))
+        self.assertIn("не знаю", last_text())
+        b.handle_update(msg("Europe/Moscow")); self.assertEqual(str(b.tz()), "Europe/Moscow")
+
+    def test_parse_when_phrases(self):
+        import datetime as dt
+        from zoneinfo import ZoneInfo
+        from nbots.when import parse_when
+        now = dt.datetime(2026, 11, 30, 14, 20, tzinfo=ZoneInfo("Europe/Vilnius"))     # понедельник
+        def at(t):
+            r = parse_when(t, now); return r.at.strftime("%d.%m %H:%M") if r.at else None
+        self.assertEqual(at("через 20 минут"), "30.11 14:40"); self.assertEqual(at("через полчаса"), "30.11 14:50")
+        self.assertEqual(at("завтра в 9"), "01.12 09:00"); self.assertEqual(at("в пятницу в 19:00"), "04.12 19:00")
+        self.assertEqual(at("5.12 в 18:30"), "05.12 18:30"); self.assertEqual(at("15 декабря в 10"), "15.12 10:00")
+        self.assertEqual(at("в 5"), "30.11 17:00"); self.assertEqual(at("в 13"), "01.12 13:00")
+        self.assertEqual(at("1.1"), "01.01 09:00"); self.assertIsNone(at("просто текст"))
+        r = parse_when("каждый понедельник в 10 планерка", now)
+        self.assertEqual(r.repeat, {"kind": "weekly", "wd": 0, "h": 10, "m": 0}); self.assertEqual(r.rest, "планерка")
+        self.assertEqual(parse_when("завтра в 9 купить молоко", now).rest, "купить молоко")
 
     # — свои боты —
     def test_custom_simple_bot_replies_on_button(self):

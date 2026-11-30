@@ -74,9 +74,9 @@ class Bot:
         rows.append([{"text": "✖️ Отмена", "callback_data": "x:cancel"}])
         self.say(chat_id, prompt, {"inline_keyboard": rows})
 
-    def notify_owners(self, text: str, silent: bool = False) -> None:
+    def notify_owners(self, text: str, silent: bool = False, markup: Optional[Dict[str, Any]] = None) -> None:
         for uid in self.owners():
-            self.say(uid, text, silent=silent)
+            self.say(uid, text, markup, silent=silent)
 
     # — разбор апдейтов —
     def handle_update(self, upd: Dict[str, Any]) -> None:
