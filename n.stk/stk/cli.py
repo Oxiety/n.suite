@@ -19,6 +19,9 @@ HELP = f"""\
   stk sites           менеджер сайтов dummy-nginx (то же, что команда dummy-nginx)
   stk services        состояние ключевых служб
   stk ports           слушающие порты
+  stk whatsup         «Что случилось?»: разбор состояния сервера человеческим языком
+  stk users           пользователи, их группы и SSH-ключи (список)
+  stk ssh             SSH-доступ: что включено, у кого есть ключи
   stk perms [ПУТЬ]    права на папки: дерево и мастер (с путём и --show — объяснение словами)
   stk firewall        состояние и правила файрвола (ufw)
   stk doctor          комплексная проверка (код выхода 1, если есть проблемы)
@@ -59,6 +62,20 @@ def main(argv: Optional[List[str]] = None) -> int:
     if cmd == "services":
         from . import services
         services.plain()
+        return 0
+    if cmd in ("whatsup", "что"):
+        from . import whatsup
+        return whatsup.plain()
+    if cmd == "users":
+        from . import people
+        return people.plain()
+    if cmd == "ssh":
+        from . import sshwiz
+        if "--wizard" in argv:
+            return _with_term(sshwiz.run_wizard)
+        print("\n".join(sshwiz.describe()))
+        for p in [p for a in sshwiz.people.accounts() if a.can_login for p in sshwiz.check_ssh(a.name)]:
+            print(f"▲ {p.path}: {p.text}")
         return 0
     if cmd == "perms":
         from . import perms
@@ -140,7 +157,7 @@ def selftest() -> int:
 
     line(sys.version_info >= (3, 10), f"Python {sys.version.split()[0]} (нужен 3.10+)")
     mods = ["core", "dash", "sysinfo", "services", "ports", "logs", "dockertool", "backups", "updates",
-            "scripts", "doctor", "suiteview", "firewall", "perms", "app", "nginx.engine", "nginx.tui", "nginx.cli"]
+            "scripts", "doctor", "suiteview", "firewall", "perms", "people", "sshwiz", "whatsup", "app", "nginx.engine", "nginx.tui", "nginx.cli"]
     import importlib
     for m in mods:
         try:

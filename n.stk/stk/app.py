@@ -5,11 +5,12 @@ import subprocess
 
 from . import __version__, core, dash
 from nui import term as ui
-from . import backups, doctor, dockertool, firewall, logs, perms, ports, scripts, services, suiteview, updates
+from . import backups, doctor, dockertool, firewall, logs, perms, people, ports, scripts, services, sshwiz, suiteview, updates, whatsup
 from .nginx import tui as nginx_tui
 from nui.term import C, G, Term, menu, message, st
 
 MAIN = [
+    ("w", "Что случилось?", "одна кнопка: понять, что не так с сервером"),
     ("1", "Панель состояния", "ресурсы, диски, службы — вживую"),
     ("2", "Сайты · dummy-nginx", "выкатить сайт, старт/стоп, порты, конфиги"),
     ("3", "Службы", "запуск, остановка, автозапуск, журналы"),
@@ -20,6 +21,8 @@ MAIN = [
     ("8", "Резервные копии", "создать, проверить, распаковать"),
     ("9", "Обновления", "Ubuntu и приложения"),
     ("p", "Права на папки", "дерево каталогов, права словами, выдать доступ"),
+    ("u", "Пользователи и группы", "завести пользователя, выдать группу"),
+    ("k", "SSH-доступ", "ключ вместо пароля, права .ssh, защита входа"),
     ("f", "Файрвол", "ufw: открыть/закрыть порты, защита SSH"),
     ("s", "Мои скрипты", "собственные команды внутри STK"),
     ("d", "Диагностика", "комплексная проверка сервера"),
@@ -88,6 +91,12 @@ def run(term: Term) -> None:
                 firewall.run_view(term)
             elif r == "p":
                 perms.run_view(term)
+            elif r == "w":
+                whatsup.run_view(term)
+            elif r == "u":
+                people.run_view(term)
+            elif r == "k":
+                sshwiz.run_wizard(term)
             elif r == "1":
                 dash.live(term)
             elif r == "2":

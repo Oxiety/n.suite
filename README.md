@@ -37,7 +37,7 @@ config and one installer. There are **no external Python packages** — only the
 | **n.proxy** | Shared HTTP/HTTPS proxy library for network modules | 1.0.0 |
 | **n.ui** | Shared library: terminal UI, suite manifest, shared config | 1.1.0 |
 | **n.core** (`nsuite`) | Suite manager: install, update, remove, status | 1.0.0 |
-| **n.stk** (VPS STK 2) | Server control panel: nginx, services, ports, backups, firewall, diagnostics | 2.2.0 |
+| **n.stk** (VPS STK 2) | Server control panel: nginx, services, ports, backups, firewall, users & SSH, diagnostics | 2.3.0 |
 | **n.mail** | Mail client (terminal + web) on top of Postfix/Dovecot | 1.1.0 |
 | **n.bots** | Telegram bots: Sentinel (server watcher), n.music, website uploader | 1.1.0 |
 
@@ -175,6 +175,14 @@ certbot's timer.
 carries SSH is removed only after typing `SSH`; blocking the SSH port is forbidden. dummy-nginx knows about the firewall
 and offers to open a new site's port. Remember: cloud security groups work separately and above ufw, and Docker-published
 ports bypass ufw.
+
+**What happened? / Users / SSH access.** `W` (or `stk whatsup`) checks load, memory, disks, inodes, failed services, OOM kills and the
+nginx error log and explains what is wrong in plain words with a suggested next step; it changes nothing. `U` (`stk users`) lists users with
+their groups and SSH keys, creates a user (no password — key login only), adds/removes groups (warns what `sudo`/`docker` really give; refuses
+`root`/`shadow`/`disk`; will not strip your own `sudo` if you are the only admin). `K` (`stk ssh`) is the SSH wizard: add a public key (validated;
+a private key pasted by mistake is rejected), or generate one on the server (private half shown once, never stored), check and fix `~/.ssh`
+permissions, and turn password login off — **only** if your own user has a working key and sshd accepts the config (`sshd -t`, verified, rolled back
+on any failure; the setting lives in `sshd_config.d/00-stk-no-password.conf`, so turning it back on is one menu item).
 
 **Permissions.** Menu → Permissions (`P`) or `stk perms [PATH]`; `stk perms --show PATH` prints the explanation as plain text.
 Move through the tree (`→` expand, `←` collapse, `/` type a path, `H` hidden files), press Enter on any folder or file. Rights are
@@ -457,7 +465,7 @@ drift is caught immediately. Every change ships with a changelog entry and a ver
 | **n.proxy** | Общая библиотека HTTP/HTTPS-прокси для сетевых модулей | 1.0.0 |
 | **n.ui** | Общая библиотека: терминальный интерфейс, манифест набора, общий конфиг | 1.1.0 |
 | **n.core** (`nsuite`) | Менеджер набора: установка, обновление, удаление, статус | 1.0.0 |
-| **n.stk** (VPS STK 2) | Пульт управления сервером: nginx, службы, порты, бэкапы, файрвол, диагностика | 2.2.0 |
+| **n.stk** (VPS STK 2) | Пульт управления сервером: nginx, службы, порты, бэкапы, файрвол, пользователи и SSH, диагностика | 2.3.0 |
 | **n.mail** | Почтовый клиент (терминал + веб) поверх Postfix/Dovecot | 1.1.0 |
 | **n.bots** | Telegram-боты: Сторож, n.music, загрузка на сайт | 1.1.0 |
 
@@ -593,6 +601,15 @@ dummy-nginx stop blog ; dummy-nginx start blog ; dummy-nginx reload
 правило с SSH удаляется только после ввода слова `SSH`; блокировка порта SSH запрещена. dummy-nginx знает про файрвол: если
 порт нового сайта закрыт, предложит открыть. Помни: Security Group облака работает отдельно и выше ufw, а порты Docker
 публикуются в обход ufw.
+
+**Что случилось? / Пользователи / SSH-доступ.** `W` (или `stk whatsup`) смотрит нагрузку, память, диски, inodes, упавшие службы, убийства
+по нехватке памяти и журнал ошибок nginx и объясняет по-человечески, что не так и что делать; ничего не меняет. `U` (`stk users`) — пользователи с
+группами и SSH-ключами; создание пользователя (без пароля, вход только по ключу), добавление и снятие групп (предупреждает, что на самом деле
+даёт `sudo`/`docker`; `root`/`shadow`/`disk` не выдаёт; не даст снять `sudo` у себя, если ты единственный админ). `K` (`stk ssh`) — мастер SSH:
+добавить публичный ключ (проверяется; приватный, вставленный по ошибке, отвергается) или создать ключ на сервере (приватная часть показывается один раз и
+нигде не хранится), проверить и починить права `~/.ssh`, выключить вход по паролю — **только** если у твоего пользователя есть рабочий ключ и
+sshd принял конфиг (`sshd -t`, проверка результата, откат при любой ошибке; настройка лежит в `sshd_config.d/00-stk-no-password.conf`,
+вернуть пароль — один пункт меню).
 
 **Права.** Меню → Права на папки (`P`) или `stk perms [ПУТЬ]`; `stk perms --show ПУТЬ` печатает объяснение обычным текстом.
 Двигайся по дереву (`→` раскрыть, `←` свернуть, `/` ввести путь, `H` скрытые файлы), нажми Enter на любой папке или файле.
