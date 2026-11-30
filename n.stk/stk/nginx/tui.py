@@ -350,6 +350,10 @@ def _site(row: Dict[str, Any]) -> Site:
     return row["site"]
 
 
+from . import gitsite as _G   # noqa: E402
+from . import gittui as _GT   # noqa: E402
+
+
 def act_new(term: Term, row: Optional[Dict[str, Any]]):
     res = wizard(term)
     if not res:
@@ -628,6 +632,7 @@ def act_open_menu(term: Term, row):
     items = [
         ("s", "Остановить" if s.enabled else "Запустить", "включает/выключает сайт в nginx"),
         ("r", "Применить (reload)", "проверка + мягкая перезагрузка"),
+        ("u", "Обновить из GitHub", "подтянуть новые файлы сайта (Обновить / Принудительно / Отменить)"),
         ("e", "Настройки…", "мастер: домены, порт, папка/приложение"),
         ("c", "Показать конфиг", "только просмотр"),
         ("x", "Редактировать конфиг", "в редакторе, с проверкой и откатом"),
@@ -643,7 +648,7 @@ def act_open_menu(term: Term, row):
                 kv("Цель", site_target(s), 8)]
     sub.append("")
     r = menu(term, "Действия", items, subtitle=sub, width=76)
-    fn = {"s": act_toggle, "r": act_reload, "e": act_edit, "c": act_view, "x": act_raw_edit, "l": act_logs,
+    fn = {"u": _GT.act_update, "s": act_toggle, "r": act_reload, "e": act_edit, "c": act_view, "x": act_raw_edit, "l": act_logs,
           "t": act_probe, "h": act_https, "b": act_backups, "d": act_delete}.get(r or "")
     return fn(term, row) if fn else None
 
@@ -708,6 +713,9 @@ def _detail(row: Dict[str, Any]) -> List[str]:
         lines.append(kv("Редирект", f"{s.redirect_code} → {s.redirect_to}", 12))
     if s.ssl and s.managed:
         lines.append(kv("Сертификат", E.cert_expiry(s) or "не найден", 12))
+    g = _G.describe(s.name) if s.managed else None
+    if g:
+        lines.append(kv("GitHub", f"{g['repo']} · {g['branch']} · {g['deployed'] or 'не выложено'}  (U — обновить)", 12))
     lines.append(kv("Конфиг", s.file, 12))
     return lines
 
@@ -729,6 +737,8 @@ def run(term: Term) -> None:
     ]
     acts = [
         Act("n", "Новый сайт", act_new, needs_row=False),
+        Act("u", "Обновить из GitHub", _GT.act_update),
+        Act("i", "Сайт из GitHub", _GT.act_new_from_git, needs_row=False),
         Act("s", "Старт/Стоп", act_toggle),
         Act("r", "Reload", act_reload, needs_row=False),
         Act("e", "Настройки", act_edit),
