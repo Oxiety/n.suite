@@ -24,9 +24,9 @@ HELP_EPILOG = """\
   dummy-nginx reload                  проверить конфиг и применить
   dummy-nginx show blog               показать конфиг
   dummy-nginx logs blog --error -n 50
-  dummy-nginx git add northling       сайт northling.space из GitHub (Oxiety/northling)
-  dummy-nginx git update northling    подтянуть новое  (--force — принудительно, --yes без вопросов)
-  dummy-nginx git undo northling      отменить последнее обновление
+  dummy-nginx git add blog владелец/репо  сайт из репозитория GitHub
+  dummy-nginx git update blog    подтянуть новое  (--force — принудительно, --yes без вопросов)
+  dummy-nginx git undo blog      отменить последнее обновление
 """
 
 
@@ -75,7 +75,7 @@ def build_parser() -> argparse.ArgumentParser:
     g = sub.add_parser("git", help="сайты из GitHub: add / status / update / undo / unlink / list")
     g.add_argument("action", choices=["list", "add", "status", "update", "undo", "unlink"])
     g.add_argument("name", nargs="?")
-    g.add_argument("repo", nargs="?", help="владелец/репо; для готовых (northling) можно не указывать")
+    g.add_argument("repo", nargs="?", help="владелец/репо")
     g.add_argument("--branch", default=None)
     g.add_argument("--domain", action="append", default=[])
     g.add_argument("--force", action="store_true", help="принудительно: сайт станет точной копией репозитория")
@@ -92,17 +92,17 @@ def _git_cmd(args) -> int:
         for n, c in sorted(d.items()):
             print(f"{n:<16}{G.short_repo(c['url']):<34}{c['branch']:<10}{(c.get('deployed') or '—')[:7]}")
         if not d:
-            print("Пока нет сайтов из GitHub. Добавить: dummy-nginx git add northling")
+            print("Пока нет сайтов из GitHub. Добавить: dummy-nginx git add NAME владелец/репо")
         return 0
     if not name:
-        sys.stderr.write("Укажи имя сайта.\n")
+        sys.stderr.write("Укажите имя сайта.\n")
         return 2
     if a == "add":
         pre = G.PRESETS.get(name, {})
         repo = args.repo or pre.get("repo")
         branch = args.branch or pre.get("branch", "main")
         if not repo:
-            sys.stderr.write("Укажи репозиторий: dummy-nginx git add NAME владелец/репо\n")
+            sys.stderr.write("Укажите репозиторий: dummy-nginx git add NAME владелец/репо\n")
             return 2
         if E.get_site(name):
             ok, msg = G.link(name, repo, branch)
@@ -138,7 +138,7 @@ def _git_cmd(args) -> int:
         _p("Сайт актуален." if plan.empty else "Применить: dummy-nginx git update " + name)
         return 0
     if args.force and not args.yes:
-        sys.stderr.write("Принудительное обновление удаляет лишние файлы и правки на сервере. Добавь --yes, если уверен.\n")
+        sys.stderr.write("Принудительное обновление удаляет лишние файлы и правки на сервере. Добавьте --yes, если уверен.\n")
         return 1
     ok, msg = G.apply(plan)
     _p(msg) if ok else sys.stderr.write(msg + "\n")
@@ -178,7 +178,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             with U.Term() as term:
                 tui.run(term)
         except U.NotInteractive as exc:
-            sys.stderr.write(f"{exc}\nДля скриптов используй подкоманды: dummy-nginx --help\n")
+            sys.stderr.write(f"{exc}\nДля скриптов используйте подкоманды: dummy-nginx --help\n")
             return 2
         except (KeyboardInterrupt, EOFError):
             pass
@@ -197,7 +197,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                              ensure_ascii=False, indent=2))
             return 0
         if not sites:
-            _p("Сайтов нет. Создай: dummy-nginx add NAME --domain example.com")
+            _p("Сайтов нет. Создайте: dummy-nginx add NAME --domain example.com")
             return 0
         _p(f"{'СОСТОЯНИЕ':<12}{'САЙТ':<20}{'ДОМЕНЫ':<30}{'ПОРТ':<8}ЦЕЛЬ")
         for s in sites:
@@ -231,7 +231,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.cmd == "remove":
         s = _find(args.name)
         if not args.yes:
-            if input(f"Удалить сайт «{s.name}»? Введи имя для подтверждения: ").strip() != s.name:
+            if input(f"Удалить сайт «{s.name}»? Введите имя для подтверждения: ").strip() != s.name:
                 _p("Отменено.")
                 return 1
         return _report(E.delete_site(args.name))
@@ -263,12 +263,12 @@ def main(argv: Optional[List[str]] = None) -> int:
                 return 2
         elif args.type == "proxy":
             if not args.app_port:
-                sys.stderr.write("Для type=proxy укажи --app-port\n")
+                sys.stderr.write("Для type=proxy укажите --app-port\n")
                 return 2
             site.upstream_port = args.app_port
         else:
             if not args.to or E.validate_url(args.to):
-                sys.stderr.write("Для type=redirect укажи корректный --to https://...\n")
+                sys.stderr.write("Для type=redirect укажите корректный --to https://...\n")
                 return 2
             site.redirect_to = args.to
         for it in E.check_issues(site):

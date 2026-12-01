@@ -74,18 +74,18 @@ class H(BaseHTTPRequestHandler):
                 "artworkUrl100": "http://x/a/100x100bb.jpg", "releaseDate": "2001-03-12T00:00:00Z", "primaryGenreName": "Electronic",
                 "trackName": "One More Time"}]})
         if p.startswith("/user"):
-            return self._send({"login": "oxiety"})
-        if p.startswith("/repos/Oxiety/northling/git/ref/heads/"):
+            return self._send({"login": "octocat"})
+        if p.startswith("/repos/owner/site-repo/git/ref/heads/"):
             return self._send({"object": {"sha": "head1"}})
-        if p.startswith("/repos/Oxiety/northling/git/commits/"):
+        if p.startswith("/repos/owner/site-repo/git/commits/"):
             return self._send({"tree": {"sha": "tree0"}})
-        m = re.match(r"/repos/Oxiety/northling/contents/(.+?)\?", p + "?")
+        m = re.match(r"/repos/owner/site-repo/contents/(.+?)\?", p + "?")
         if m:
             f = FILES.get(m.group(1))
             if f is None:
                 return self._send({"message": "Not Found"}, 404)
             return self._send(None, raw=f)           # клиент всегда просит raw
-        if p.startswith("/repos/Oxiety/northling"):
+        if p.startswith("/repos/owner/site-repo"):
             return self._send({"permissions": {"push": True}})
         if p.startswith("/file/"):
             return self._send(None, raw=b"\x89PNGfake")
@@ -95,7 +95,7 @@ class H(BaseHTTPRequestHandler):
         raw = self.body()
         if "/repos/" in self.path:
             d = json.loads(raw)
-            tail = self.path.split("/repos/Oxiety/northling/")[1]
+            tail = self.path.split("/repos/owner/site-repo/")[1]
             if tail == "git/blobs":
                 sha = f"b{len(BLOBS)}"; BLOBS[sha] = base64.b64decode(d["content"]); return self._send({"sha": sha})
             if tail == "git/trees":
@@ -164,7 +164,7 @@ def reset_site():
     FILES["data/photos.json"] = northling.dumps({"items": []})
     FILES["data/music.json"] = northling.dumps({"telegram": "m", "artists": [
         {"name": "Oasis", "albums": [{"title": "Definitely Maybe", "tracks": [{"title": "Live Forever", "file": "https://j/1"}]}]}]})
-    FILES["data/site.json"] = b'{"home_wordmark": "northling"}\n'
+    FILES["data/site.json"] = b'{"home_wordmark": "example"}\n'
 
 
 class T(unittest.TestCase):
@@ -197,7 +197,7 @@ class T(unittest.TestCase):
     # — Сторож —
     def test_sentinel_status_button_and_refresh(self):
         b = mk(sentinel.Sentinel, "sentinel")
-        b.handle_update(msg("📊 Сводка"))
+        b.handle_update(msg("Сводка"))
         m = sent("sendMessage")[0]
         self.assertIn("RAM", m["text"]); self.assertIn("st:refresh", json.dumps(m["reply_markup"]))
         b.handle_update(cb("st:refresh"))
@@ -251,7 +251,7 @@ class T(unittest.TestCase):
             LOG.clear()
             b.handle_update(cb("sr:docker.service"))             # не из списка — отказ, systemctl не трогаем
             self.assertNotIn("docker", open(SCLOG).read())
-            self.assertIn("не разрешено", last_text())
+            self.assertIn("не разрешён", last_text())
             LOG.clear()
             for _ in range(3): b.handle_update(cb("sr:nginx.service"))
             self.assertIn("трижды", last_text())                  # лимит 3 за 10 минут
@@ -262,16 +262,16 @@ class T(unittest.TestCase):
                 b.handle_update(cb("sr:nginx.service"))
             finally:
                 del os.environ["FAKE_RESTART_FAIL"]
-            self.assertIn("не поднялась", last_text())
+            self.assertIn("не запустилась", last_text())
             LOG.clear()
-            b.handle_update(msg("⚙️ Сервисы") if "⚙️ Сервисы" in b.BUTTONS else msg("/services", uid=42))
+            b.handle_update(msg("Сервисы") if "Сервисы" in b.BUTTONS else msg("/services", uid=42))
         finally:
             ra.apply([])
 
     # — n.music —
     def test_music_cover_via_button(self):
         b = mk(music.Music, "music")
-        b.handle_update(msg("🖼 Обложка"))
+        b.handle_update(msg("Обложка"))
         self.assertIn("Обложка", last_text())
         b.handle_update(msg("daft punk"))
         self.assertIn("3000x3000bb", json.dumps(sent("sendPhoto")[0]))
@@ -313,7 +313,7 @@ class T(unittest.TestCase):
 
     def test_music_audio_search_and_download(self):
         b = self.music_bot()
-        b.handle_update(msg("🎧 Аудио")); b.handle_update(msg("oasis live forever"))
+        b.handle_update(msg("Аудио")); b.handle_update(msg("oasis live forever"))
         self.assertTrue(self.wait(lambda: any("au:0" in json.dumps(x) for x in sent("sendMessage"))))
         kbd = json.dumps([x for x in sent("sendMessage") if "au:0" in json.dumps(x)][-1]["reply_markup"])
         self.assertNotIn("Too long", kbd)
@@ -420,7 +420,7 @@ class T(unittest.TestCase):
         b.handle_update(msg("/uwu on"))
         self.assertTrue(b.uwu_on())
         self.assertRegex(b.v("what", text="x"), r":3|UwU|♡|~")
-        b.handle_update(msg("🎀 uwu-режим"))
+        b.handle_update(msg("uwu-режим"))
         self.assertFalse(b.uwu_on())
 
     def test_music_audio_without_ytdlp(self):
@@ -428,7 +428,7 @@ class T(unittest.TestCase):
         old = audio.ytdlp_cmd; audio.ytdlp_cmd = lambda: None
         try:
             b = self.music_bot(); b.audio_search(42, "x")
-            self.assertTrue(self.wait(lambda: any("yt-dlp не установлен" in x.get("text", "") for x in sent("sendMessage"))))
+            self.assertTrue(self.wait(lambda: any("yt-dlp не найден" in x.get("text", "") for x in sent("sendMessage"))))
         finally:
             audio.ytdlp_cmd = old
 
@@ -535,13 +535,13 @@ class T(unittest.TestCase):
     def notes_bot(self):
         shutil.rmtree(core.state_dir("notes"), ignore_errors=True)
         LOG.clear()
-        return mk(notes.Notes, "notes", tz="Europe/Vilnius")
+        return mk(notes.Notes, "notes", tz="Europe/Berlin")
 
     def test_notes_plain_text_is_saved_and_listed(self):
         b = self.notes_bot()
         b.handle_update(msg("купить молоко #дом"))
         self.assertIn("№1", last_text()); self.assertEqual(b.store.all()[0]["tags"], ["дом"])
-        b.handle_update(msg("📋 Заметки"))
+        b.handle_update(msg("Заметки"))
         self.assertIn("купить молоко", json.dumps(sent("sendMessage")[-1]["reply_markup"], ensure_ascii=False))
 
     def test_notes_survive_restart(self):
@@ -571,7 +571,7 @@ class T(unittest.TestCase):
         b = self.notes_bot(); b.handle_update(msg("дело")); n = b.store.all()[0]
         n["rem"] = {"at": int(time.time()) - 7200, "repeat": None, "sent": 0}
         LOG.clear(); b.tick()
-        self.assertIn("опоздал", [x for x in sent("sendMessage")][0]["text"])
+        self.assertIn("с опозданием", [x for x in sent("sendMessage")][0]["text"])
 
     def test_notes_snooze_done_and_delete(self):
         b = self.notes_bot(); b.handle_update(msg("дело")); i = b.store.all()[0]["id"]
@@ -582,7 +582,7 @@ class T(unittest.TestCase):
     def test_notes_when_dialog_retries_on_garbage(self):
         b = self.notes_bot(); b.handle_update(msg("дело")); i = b.store.all()[0]["id"]
         b.handle_update(cb(f"nw:{i}")); b.handle_update(msg("абракадабра"))
-        self.assertIn("Не понял", last_text()); self.assertIsNone(b.store.get(i)["rem"])
+        self.assertIn("Не удалось понять", last_text()); self.assertIsNone(b.store.get(i)["rem"])
         b.handle_update(msg("завтра в 9")); self.assertTrue(b.store.get(i)["rem"])
 
     def test_notes_attachment_saved_as_file_id(self):
@@ -591,21 +591,21 @@ class T(unittest.TestCase):
 
     def test_notes_search_tags_export(self):
         b = self.notes_bot(); b.handle_update(msg("идея про сайт #идеи")); b.handle_update(msg("список покупок"))
-        b.handle_update(msg("🔎 Поиск")); b.handle_update(msg("сайт"))
+        b.handle_update(msg("Поиск")); b.handle_update(msg("сайт"))
         self.assertIn("идея про сайт", json.dumps(sent("sendMessage")[-1]["reply_markup"], ensure_ascii=False))
         b.handle_update(cb("lt:идеи:0")); b.handle_update(cb("ex"))
         self.assertTrue(any(x[0] == "sendDocument" for x in LOG))
 
     def test_notes_timezone_validation(self):
         b = self.notes_bot(); b.handle_update(cb("tz")); b.handle_update(msg("Mars/Base"))
-        self.assertIn("не знаю", last_text())
+        self.assertIn("не найден", last_text())
         b.handle_update(msg("Europe/Moscow")); self.assertEqual(str(b.tz()), "Europe/Moscow")
 
     def test_parse_when_phrases(self):
         import datetime as dt
         from zoneinfo import ZoneInfo
         from nbots.when import parse_when
-        now = dt.datetime(2026, 11, 30, 14, 20, tzinfo=ZoneInfo("Europe/Vilnius"))     # понедельник
+        now = dt.datetime(2026, 11, 30, 14, 20, tzinfo=ZoneInfo("Europe/Berlin"))     # понедельник
         def at(t):
             r = parse_when(t, now); return r.at.strftime("%d.%m %H:%M") if r.at else None
         self.assertEqual(at("через 20 минут"), "30.11 14:40"); self.assertEqual(at("через полчаса"), "30.11 14:50")
@@ -624,8 +624,8 @@ class T(unittest.TestCase):
         d = custom.create("hello", "Привет", "simple")
         self.assertIn("hello", [s.id for s in registry.all_specs()])
         b = mk(registry.spec("hello").cls(), "hello")
-        b.handle_update(msg("👋 Привет"))
-        self.assertIn("И тебе привет", last_text())
+        b.handle_update(msg("Привет"))
+        self.assertIn("И вам здравствуйте", last_text())
         self.assertIsNotNone(custom.valid_id("music")); self.assertIsNotNone(custom.valid_id("Bad Name"))
         with self.assertRaises(ValueError):
             custom.create("hello", "x", "simple")
@@ -636,7 +636,7 @@ class T(unittest.TestCase):
         from nbots import custom
         custom.create("pybot", "Py", "script")
         b = mk(registry.spec("pybot").cls(), "pybot")
-        b.handle_update(msg("🏓 Пинг"))
+        b.handle_update(msg("Пинг"))
         self.assertIn("Понг", last_text())
         custom.remove("pybot")
 
@@ -662,7 +662,7 @@ class T(unittest.TestCase):
 
     # — northling: что нельзя —
     def test_northling_cannot_touch_site_text(self):
-        b = mk(northling.Northling, "northling", github_token="x")
+        b = mk(northling.Northling, "northling", github_token="x", repo="owner/site-repo")
         with self.assertRaises(northling.GhError):
             b.commit("x", {}, {"site": lambda c: c})
         with self.assertRaises(northling.GhError):
@@ -670,11 +670,11 @@ class T(unittest.TestCase):
         with self.assertRaises(northling.GhError):
             b.commit("x", {"img/uploads/../../data/site.json": b"{}"}, {})
         b.handle_update(msg("/put site"))
-        self.assertIn("Не знаю", last_text())
+        self.assertIn("Такой команды нет", last_text())
 
     # — northling: арт/фотка —
     def upload_flow(self, kind_button, kind):
-        b = mk(northling.Northling, "northling", github_token="x")
+        b = mk(northling.Northling, "northling", github_token="x", repo="owner/site-repo")
         b.handle_update(msg(kind_button))
         b.handle_update(msg(document={"file_id": "f", "file_name": "pic.PNG", "file_size": 10}))
         b.handle_update(msg("Заголовок"))
@@ -685,7 +685,7 @@ class T(unittest.TestCase):
         return b
 
     def test_northling_art_flow_is_one_commit(self):
-        self.upload_flow("🎨 Арт", "arts")
+        self.upload_flow("Арт", "arts")
         items = jfile("data/arts.json")["items"]
         self.assertEqual(len(items), 2)
         new = items[-1]
@@ -695,20 +695,20 @@ class T(unittest.TestCase):
         self.assertIn(new["image"].lstrip("/"), FILES)
         self.assertEqual(len([g for g in GHLOG if g[0] == "commit"]), 1)          # картинка и JSON вместе
         self.assertEqual(jfile("data/arts.json")["items"][0]["title"], "old")      # старое не потеряно
-        self.assertEqual(FILES["data/site.json"], b'{"home_wordmark": "northling"}\n')
+        self.assertEqual(FILES["data/site.json"], b'{"home_wordmark": "example"}\n')
 
     def test_northling_photo_flow_and_new_first(self):
-        b = self.upload_flow("📷 Фотка", "photos")
+        b = self.upload_flow("Фотка", "photos")
         self.assertEqual(len(jfile("data/photos.json")["items"]), 1)
         self.assertEqual(len(jfile("data/arts.json")["items"]), 1)
-        b2 = mk(northling.Northling, "northling", github_token="x", new_first="yes")
+        b2 = mk(northling.Northling, "northling", github_token="x", repo="owner/site-repo", new_first="yes")
         b2.handle_update(msg(photo=[{"file_id": "p", "file_size": 5}]))
         b2.handle_update(cb("nk:arts")); b2.handle_update(msg("Новый")); b2.handle_update(cb("dr:skip")); b2.handle_update(cb("dr:skip"))
         b2.handle_update(cb("dr:ok"))
         self.assertEqual(jfile("data/arts.json")["items"][0]["title"], "Новый")
 
     def test_northling_rejects_non_images_and_big_files(self):
-        b = mk(northling.Northling, "northling", github_token="x")
+        b = mk(northling.Northling, "northling", github_token="x", repo="owner/site-repo")
         b.handle_update(msg(document={"file_id": "f", "file_name": "x.heic", "file_size": 10}))
         self.assertIn("HEIC", last_text())
         b.handle_update(msg(document={"file_id": "f", "file_name": "x.png", "file_size": 30 * 1024 * 1024}))
@@ -716,12 +716,12 @@ class T(unittest.TestCase):
 
     def test_northling_retries_when_admin_commits_in_parallel(self):
         CONFLICT["n"] = 1
-        self.upload_flow("🎨 Арт", "arts")
+        self.upload_flow("Арт", "arts")
         self.assertEqual(len(jfile("data/arts.json")["items"]), 2)
 
     def test_northling_menu_button_cancels_draft(self):
-        b = mk(northling.Northling, "northling", github_token="x")
-        b.handle_update(msg("🎨 Арт")); b.handle_update(msg("⚙️ Статус"))
+        b = mk(northling.Northling, "northling", github_token="x", repo="owner/site-repo")
+        b.handle_update(msg("Арт")); b.handle_update(msg("Статус"))
         self.assertNotIn(42, b.state)
         self.assertIn("Статус", last_text())
 
@@ -736,8 +736,8 @@ class T(unittest.TestCase):
 
     # — northling: правка —
     def test_northling_edit_and_delete(self):
-        b = mk(northling.Northling, "northling", github_token="x")
-        b.handle_update(msg("✏️ Править")); b.handle_update(cb("ed:l:arts:0")); b.handle_update(cb("ed:i:0"))
+        b = mk(northling.Northling, "northling", github_token="x", repo="owner/site-repo")
+        b.handle_update(msg("Править")); b.handle_update(cb("ed:l:arts:0")); b.handle_update(cb("ed:i:0"))
         self.assertIn("old", last_text())
         b.handle_update(cb("ed:f:alt")); b.handle_update(msg("Новое описание"))
         self.assertEqual(jfile("data/arts.json")["items"][0]["alt"], "Новое описание")
@@ -750,8 +750,8 @@ class T(unittest.TestCase):
 
     # — northling: музыка —
     def test_northling_music_new_album_with_tracks(self):
-        b = mk(northling.Northling, "northling", github_token="x")
-        b.handle_update(msg("🎵 Музыка")); b.handle_update(cb("ma:0")); b.handle_update(cb("mbn"))
+        b = mk(northling.Northling, "northling", github_token="x", repo="owner/site-repo")
+        b.handle_update(msg("Музыка")); b.handle_update(cb("ma:0")); b.handle_update(cb("mbn"))
         b.handle_update(msg("Be Here Now")); b.handle_update(msg("1997"))
         b.handle_update(msg("D'You Know What I Mean? | https://audio.jukehost.co.uk/a1\nMagic Pie | https://audio.jukehost.co.uk/a2"))
         b.handle_update(msg("https://audio.jukehost.co.uk/a3"))
@@ -766,22 +766,22 @@ class T(unittest.TestCase):
         self.assertEqual(jfile("data/music.json")["telegram"], "m")
 
     def test_northling_music_new_artist_and_dedupe(self):
-        b = mk(northling.Northling, "northling", github_token="x")
-        b.handle_update(msg("🎵 Музыка")); b.handle_update(cb("mn")); b.handle_update(msg("Blur"))
+        b = mk(northling.Northling, "northling", github_token="x", repo="owner/site-repo")
+        b.handle_update(msg("Музыка")); b.handle_update(cb("mn")); b.handle_update(msg("Blur"))
         b.handle_update(msg("Parklife")); b.handle_update(cb("ms:skip"))
         b.handle_update(msg("Girls & Boys | https://j/x\nGirls & Boys | https://j/x"))
         b.handle_update(cb("mt:ok"))
         blur = jfile("data/music.json")["artists"][1]
         self.assertEqual(blur["name"], "Blur"); self.assertNotIn("year", blur["albums"][0])
-        b.handle_update(msg("🎵 Музыка")); b.handle_update(cb("ma:0")); b.handle_update(cb("mb:0"))
+        b.handle_update(msg("Музыка")); b.handle_update(cb("ma:0")); b.handle_update(cb("mb:0"))
         b.handle_update(msg("Live Forever | https://j/1"))        # такая ссылка уже есть
         b.handle_update(cb("mt:ok"))
         self.assertEqual(len(jfile("data/music.json")["artists"][0]["albums"][0]["tracks"]), 1)
 
     def test_northling_status(self):
-        b = mk(northling.Northling, "northling", github_token="x")
-        b.handle_update(msg("⚙️ Статус"))
-        self.assertIn("oxiety", last_text()); self.assertIn("артов: 1", last_text())
+        b = mk(northling.Northling, "northling", github_token="x", repo="owner/site-repo")
+        b.handle_update(msg("Статус"))
+        self.assertIn("octocat", last_text()); self.assertIn("артов: 1", last_text())
 
     def test_token_not_leaked(self):
         c = core.BotConfig("x", {"token": "1234567:" + "A" * 35, "options": {"github_token": "ghp_secretsecret"}})
@@ -823,7 +823,7 @@ class ManagerPromptTests(unittest.TestCase):
     def test_enter_keeps_existing_token_and_secrets(self):
         tok = "1234567:" + "A" * 35
         cfg, calls = self.run_configure("northling", {"token": tok, "allowed_ids": [42],
-                                                      "options": {"github_token": "ghp_keepme_12345", "repo": "Oxiety/northling"}})
+                                                      "options": {"github_token": "ghp_keepme_12345", "repo": "owner/site-repo"}})
         self.assertEqual(cfg.token, tok)
         self.assertEqual(cfg.opt("github_token"), "ghp_keepme_12345")
         self.assertEqual(cfg.allowed_ids, [42])
@@ -846,6 +846,24 @@ class ManagerPromptTests(unittest.TestCase):
         finally:
             manager.ui.prompt_text = old
         self.assertFalse(seen["allow_empty"]); self.assertTrue(seen["bad"])    # без токена пустой ввод по-прежнему нельзя
+
+
+class DepsTests(unittest.TestCase):
+    def test_need_names_reason_and_command(self):
+        from nbots import deps
+        for n in ("ffmpeg", "yt-dlp", "deno", "pillow", "polkit"):
+            m = deps.need(n)
+            self.assertIn("Установите:", m); self.assertIn("apt", m + deps.INFO[n]["cmd"])
+        self.assertIn("sudo apt install", deps.hint("ffmpeg"))
+
+    def test_missing_unknown_binary_reported(self):
+        from nbots import deps
+        old = deps.find_bin
+        deps.find_bin = lambda name: None
+        try:
+            self.assertIn("deno", deps.missing(["deno"]))
+        finally:
+            deps.find_bin = old
 
 
 if __name__ == "__main__":

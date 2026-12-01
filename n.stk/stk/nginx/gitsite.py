@@ -25,10 +25,8 @@ from .. import core
 from ..core import audit, file_lock, read_text, run
 from . import engine as E
 
-# Готовые репозитории: подставляются в мастер и в `dummy-nginx git add <имя>`.
-PRESETS: Dict[str, Dict[str, Any]] = {
-    "northling": {"repo": "Oxiety/northling", "branch": "main", "domains": ["northling.space"]},
-}
+# Готовые варианты репозиториев для мастера и `dummy-nginx git add <имя>`: по умолчанию пусто, адрес вводится вручную.
+PRESETS: Dict[str, Dict[str, Any]] = {}
 SKIP_DIRS = (".git", ".github")
 SKIP_FILES = {".gitignore", ".gitattributes"}
 REPO_SHORT = re.compile(r"^[A-Za-z0-9_.-]{1,39}/[A-Za-z0-9_.-]{1,100}$")
@@ -50,7 +48,7 @@ def normalize_repo(text: str) -> Tuple[Optional[str], str]:
         return f"https://github.com/{t}.git", ""
     if REPO_URL.match(t) and ".." not in t:
         return t if t.endswith(".git") or "github.com" not in t else t + ".git", ""
-    return None, "Нужен адрес вида «Oxiety/northling» или https://github.com/владелец/репо. Приватные репозитории не поддерживаются."
+    return None, "Нужен адрес вида «владелец/репозиторий» или https://github.com/владелец/репо. Приватные репозитории не поддерживаются."
 
 
 def check_branch(b: str) -> Optional[str]:
@@ -128,7 +126,7 @@ def _friendly(r: core.Result) -> str:
     if "couldn't find remote ref" in t or "remote branch" in t:
         return "В репозитории нет такой ветки."
     if "could not read username" in t or "authentication" in t or "not found" in t or "repository" in t and "exist" in t:
-        return "Репозиторий не найден или приватный (приватные пока не поддерживаются). Проверь адрес."
+        return "Репозиторий не найден или приватный (приватные пока не поддерживаются). Проверьте адрес."
     if "could not resolve" in t or "unable to access" in t or "timed out" in t or "превышено" in t:
         return "Не достучался до GitHub: нет связи с сервером или он недоступен."
     return (r.err or r.out or "git вернул ошибку").strip().splitlines()[-1][:200]
@@ -351,7 +349,7 @@ def apply(plan: Plan) -> Tuple[bool, str]:
         need = _size(touched, root)
         free = shutil.disk_usage(core.STATE_DIR if os.path.isdir(core.STATE_DIR) else os.path.dirname(core.STATE_DIR)).free
         if need > free * UNDO_LIMIT_FREE:
-            return False, "Не хватит места, чтобы сохранить копию для отмены. Освободи место и повтори."
+            return False, "Не хватит места, чтобы сохранить копию для отмены. Освободи место и повторите."
         u = _undo_dir(name)
         shutil.rmtree(u, ignore_errors=True)
         os.makedirs(os.path.join(u, "files"), mode=0o700)

@@ -1,6 +1,6 @@
 """n. VPS STK 2 — Simple ToolKit для Ubuntu VPS."""
 
-__version__ = "2.4.0"
+__version__ = "2.5.0"
 __codename__ = "Aurora"
 PRODUCT = "n. VPS STK 2"
 

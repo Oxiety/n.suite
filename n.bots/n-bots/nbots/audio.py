@@ -22,7 +22,7 @@ import threading
 import time
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from . import core
+from . import core, deps
 
 STATE_ID = "music"
 SEARCH_N = 15
@@ -34,7 +34,7 @@ MAX_PARALLEL = 2
 NATIVE_EXT = (".m4a", ".mp3")
 FORMAT = "bestaudio[ext=m4a]/bestaudio[acodec^=mp4a]/bestaudio"
 VID_RE = re.compile(r"(?:v=|youtu\.be/|shorts/|embed/|live/)([A-Za-z0-9_-]{11})")
-EXTRA_PATH = ["/usr/local/bin", "/opt/deno/bin", "/usr/local/deno/bin", "/snap/bin"]
+EXTRA_PATH = deps.EXTRA_PATH
 
 _SECRET_PATTERNS = [
     (re.compile(r"(?i)\b([a-z][a-z0-9+.-]*://)([^/\s:@]+):([^/\s@]*)@"), r"\1***:***@"),            # proxy://user:pass@host
@@ -188,8 +188,8 @@ class Engine:
         st, why = self.cookies_status()
         if st == "ok" or st == "bad":                      # «bad» пробуем: yt-dlp сам скажет, достаточно ли
             return
-        raise EngineError("Нужен файл cookies.txt: " + why + f".\nПоложи экспорт cookies YouTube в {self.cookies_path} "
-                          "(или запусти: sudo nbots music setup).")
+        raise EngineError("Нужен файл cookies.txt: " + why + f".\nПоместите экспорт cookies YouTube в {self.cookies_path} "
+                          "(или выполните: sudo nbots music setup).")
 
     # — запуск yt-dlp —
     def conf_values(self) -> Dict[str, str]:
@@ -198,7 +198,7 @@ class Engine:
     def base_args(self) -> List[str]:
         cmd = ytdlp_cmd()
         if not cmd:
-            raise EngineError("yt-dlp не установлен (sudo nbots music setup поможет)")
+            raise EngineError(deps.need("yt-dlp") + "\nЛибо выполните: sudo nbots music setup")
         args = [*cmd, "--no-warnings", "--no-playlist", "--socket-timeout", "20", "--retries", "2",
                 "--extractor-retries", "2"]
         conf = self.conf_values() if os.path.isfile(self.conf_path) else {}
@@ -235,11 +235,11 @@ class Engine:
         """Короткая человеческая причина вместо простыни из yt-dlp."""
         low = err.lower()
         if "sign in to confirm" in low or "not a bot" in low or "cookies" in low and "invalid" in low:
-            return "YouTube просит подтвердить, что я не бот: cookies устарели или не подходят. Обнови cookies.txt."
+            return "YouTube просит подтвердить, что запрос идёт не от бота: cookies устарели или не подходят. Обновите cookies.txt (sudo nbots music setup)."
         if "proxy" in low and ("refused" in low or "unable" in low or "timed out" in low or "407" in low):
-            return "Не достучался через прокси (проверь адрес, порт, логин и пароль)."
+            return "Не удалось подключиться через прокси. Проверьте адрес, порт, логин и пароль (sudo nbots proxy)."
         if "javascript" in low or "n challenge" in low or "ejs" in low or "deno" in low:
-            return "Не прошла JS-проверка YouTube: нужен Deno и remote-components ejs:github (sudo nbots music doctor)."
+            return "Не прошла JS-проверка YouTube: нужен Deno и параметр remote-components ejs:github. " + deps.hint("deno") + "; затем: sudo nbots music doctor"
         if "private video" in low or "members-only" in low:
             return "Это закрытое видео."
         if "unavailable" in low or "not available" in low:
@@ -247,9 +247,9 @@ class Engine:
         if "does not pass filter" in low or "duration" in low and "filter" in low:
             return f"Слишком длинное: дольше {MAX_SEARCH_SEC // 60} минут."
         if "ffmpeg" in low and ("not found" in low or "no such file" in low):
-            return "Не найден ffmpeg."
+            return deps.need("ffmpeg")
         if "timed out" in low or "превышено" in low:
-            return "Слишком долго — не дождался ответа."
+            return "Превышено время ожидания ответа."
         return redact(err.strip().splitlines()[-1] if err.strip() else "неизвестная ошибка")[:200]
 
     # — json-кэши —
@@ -313,7 +313,7 @@ class Engine:
                               "by": d.get("channel") or d.get("uploader") or ""})
         self.log(f"[perf] search ms={int((time.time() - t0) * 1000)} results={len(items)} ok={r.ok}")
         if not items:
-            raise EngineError("Ничего не нашлось 🤷" if r.ok else self.explain(r.err))
+            raise EngineError("Ничего не нашлось" if r.ok else self.explain(r.err))
         for it in items:
             self.put_meta(it["id"], it["title"], it["by"], it["dur"])
         self._update("search.json", lambda d: d.__setitem__(key, {"ts": int(time.time()), "items": items}), 300)
@@ -443,6 +443,8 @@ class Engine:
             if ext not in NATIVE_EXT:                        # webm/opus и т.п. Telegram как музыку не примет → mp3
                 t1 = time.time()
                 dst = os.path.join(work, vid + ".mp3")
+                if not deps.find_bin("ffmpeg"):
+                    raise EngineError(deps.need("ffmpeg"))
                 ff = self._run(["ffmpeg", "-y", "-loglevel", "error", "-i", src, "-vn", "-codec:a", "libmp3lame", "-q:a", "2", dst], 300)
                 timings["ffmpeg"] = int((time.time() - t1) * 1000)
                 if not ff.ok or not os.path.isfile(dst):

@@ -1,6 +1,6 @@
 # ~/.config/nmail/config.toml — личные настройки терминального клиента nmail.
 # Всё необязательно: без этого файла nmail возьмёт /etc/n-mail/config.json и спросит пароль при старте.
-user = "northling"
+# user = "ivanov"            # ваш логин на почтовом сервере
 # password = "..."            # не рекомендуется; если нужно — chmod 600 на этот файл
 # password_file = "~/.config/nmail/pass"   # файл с одним паролем (chmod 600)
 download_dir = "~/Downloads"  # куда сохранять вложения (клавиша A)

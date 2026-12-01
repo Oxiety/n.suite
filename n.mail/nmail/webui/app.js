@@ -4,7 +4,7 @@
   const $ = (id) => document.getElementById(id);
   const S = { me: null, folders: [], folder: "inbox", msgs: [], total: 0, cur: null, mode: "html", images: false, draft: null };
   const TITLES = { inbox: "Входящие", sent: "Отправленные", junk: "Спам", trash: "Корзина" };
-  const ICONS = { inbox: "▣", sent: "➤", junk: "⚠", trash: "✕" };
+  const ICONS = { inbox: "▣", sent: "➤", junk: "", trash: "✕" };
 
   function el(tag, props, ...kids) {
     const e = document.createElement(tag);
@@ -21,7 +21,7 @@
     const o = { credentials: "same-origin", headers: { "X-NMail": "1" }, ...opts };
     if (opts.json !== undefined) { o.method = "POST"; o.body = JSON.stringify(opts.json); o.headers["Content-Type"] = "application/json"; delete o.json; }
     let r;
-    try { r = await fetch(path, o); } catch (e) { throw new Error("Нет связи с сервером."); }
+    try { r = await fetch(path, o); } catch (e) { throw new Error("Нет связи с сервером. Проверьте подключение к сети."); }
     let d = {};
     try { d = await r.json(); } catch (e) { /* не JSON */ }
     if (r.status === 401 && path !== "/api/login") { showLogin(); throw new Error(d.error || "Нужно войти."); }
@@ -77,7 +77,7 @@
       nav.append(b);
     }
     const f = S.folders.find((x) => x.role === "inbox");
-    document.title = (f && f.unseen ? "(" + f.unseen + ") " : "") + "n.mail — northling";
+    document.title = (f && f.unseen ? "(" + f.unseen + ") " : "") + "n.mail";
   }
   function openFolder(role) {
     S.folder = role; S.cur = null; showEmpty(); document.body.className = "v-list";
@@ -85,7 +85,7 @@
   }
   async function loadList(append) {
     const list = $("list"), offset = append ? S.msgs.length : 0;
-    if (!append) { list.replaceChildren(el("div", { class: "note", text: "Загрузка…" })); S.msgs = []; }
+    if (!append) { list.replaceChildren(el("div", { class: "note", text: "Загрузка" })); S.msgs = []; }
     let d;
     try { d = await api("/api/messages?folder=" + S.folder + "&offset=" + offset); }
     catch (e) { if (!append) list.replaceChildren(el("div", { class: "note", text: e.message })); return; }
@@ -99,8 +99,8 @@
     for (const m of S.msgs) {
       const on = S.cur && S.cur.uid === m.uid;
       list.append(el("button", { class: "row" + (m.seen ? "" : " unread") + (on ? " on" : ""), "data-uid": String(m.uid), role: "listitem", onclick: () => openMsg(m.uid) },
-        el("div", { class: "l1" }, el("span", { class: "from", text: who(m) }), el("span", { class: "when", text: (m.attach ? "📎 " : "") + fmtDate(m.ts) })),
-        el("div", { class: "subj", text: m.subject || "(без темы)" }),
+        el("div", { class: "l1" }, el("span", { class: "from", title: who(m), text: who(m) }), el("span", { class: "when", text: (m.attach ? "+ " : "") + fmtDate(m.ts) })),
+        el("div", { class: "subj", title: m.subject || "", text: m.subject || "(без темы)" }),
         el("div", { class: "prev", text: m.preview || "" })));
     }
     $("list-count").textContent = S.total ? (S.msgs.length + " из " + S.total) : "";
@@ -141,7 +141,7 @@
     $("m-cc").textContent = d.cc; $("m-cc").hidden = $("m-cc-t").hidden = !d.cc;
     $("m-date").textContent = fmtFull(d.ts, d.date);
     const at = $("m-atts"); at.replaceChildren();
-    for (const a of d.attachments) at.append(el("a", { class: "att", href: "/api/att?folder=" + d.folder + "&uid=" + d.uid + "&i=" + a.i, download: a.name }, "📎 " + a.name, el("small", { text: fmtSize(a.size) })));
+    for (const a of d.attachments) at.append(el("a", { class: "att", href: "/api/att?folder=" + d.folder + "&uid=" + d.uid + "&i=" + a.i, download: a.name }, a.name, el("small", { text: fmtSize(a.size) })));
     $("mode-html").hidden = !d.has_html; $("mode-html").classList.toggle("on", S.mode === "html"); $("mode-text").classList.toggle("on", S.mode === "text");
     $("b-images").hidden = !(d.has_html && S.mode === "html"); $("b-images").textContent = S.images ? "Скрыть картинки" : "Показать картинки";
     const body = $("m-body"); body.replaceChildren();
@@ -151,7 +151,7 @@
       body.append(f);
     } else body.append(el("pre", {}, linkify(d.text || "(пустое письмо)")));
     const inSpam = d.folder === "junk";
-    $("b-spam").textContent = inSpam ? "✔ Не спам" : "⚠ В спам"; $("b-spam").hidden = d.folder === "sent";
+    $("b-spam").textContent = inSpam ? "✓ Не спам" : "[!] В спам"; $("b-spam").hidden = d.folder === "sent";
         $("b-del").textContent = d.folder === "trash" ? "✕ Удалить навсегда" : "✕ Удалить";
   }
   $("mode-html").addEventListener("click", () => { S.mode = "html"; renderMsg(); });
@@ -222,7 +222,7 @@
     fd.set("to", $("c-to").value); fd.set("cc", $("c-cc").value); fd.set("subject", $("c-subj").value); fd.set("body", $("c-body").value);
     fd.set("in_reply_to", S.draft.in_reply_to || ""); fd.set("references", S.draft.references || "");
     for (const f of files) fd.append("files", f, f.name);
-    $("c-send").disabled = true; $("c-send").textContent = "Отправляю…";
+    $("c-send").disabled = true; $("c-send").textContent = "Отправка";
     try {
       const d = await api("/api/send", { method: "POST", body: fd });
       closeCompose(true); toast(d.warnings && d.warnings.length ? d.warnings[0] : "Письмо отправлено", !!(d.warnings && d.warnings.length));

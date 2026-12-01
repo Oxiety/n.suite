@@ -10,7 +10,7 @@ from nmail import config
 def setup(tmp, password_in_cfg=True):
     env = tm.Env(); env.start()
     cfg = {"imap_ssl": False, "imap_port": env.imap.server_address[1], "smtp_starttls": False,
-           "smtp_port": env.smtp.server_address[1], "user": "northling"}
+           "smtp_port": env.smtp.server_address[1], "user": "testuser", "domain": "mail.test"}
     if password_in_cfg: cfg["password"] = "secret"
     p = os.path.join(tmp, "config.json"); open(p, "w").write(json.dumps(cfg))
     ed = os.path.join(tmp, "ed.sh"); open(ed, "w").write('#!/bin/sh\nprintf "Тело из редактора\\nвторая строка\\n" > "$1"\n'); os.chmod(ed, 0o755)

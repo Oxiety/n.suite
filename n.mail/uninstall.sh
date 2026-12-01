@@ -2,9 +2,9 @@
 # Удаление n. mail. По умолчанию конфиг /etc/n-mail сохраняется.
 #   sudo bash uninstall.sh          — убрать программу и веб-службу
 #   sudo bash uninstall.sh --purge  — убрать и /etc/n-mail
-# НЕ трогает: nginx (убери сайт webmail сам: dummy-nginx или sites-enabled), Postfix/Dovecot, письма, личные ~/.config/nmail.
+# НЕ трогает: nginx (удалите сайт webmail самостоятельно: dummy-nginx или sites-enabled), Postfix/Dovecot, письма, личные ~/.config/nmail.
 set -Eeuo pipefail
-[[ $EUID -eq 0 ]] || { echo "Запусти через sudo: sudo bash uninstall.sh" >&2; exit 1; }
+[[ $EUID -eq 0 ]] || { echo "Запустите через sudo: sudo bash uninstall.sh" >&2; exit 1; }
 if command -v systemctl >/dev/null && [[ -f /etc/systemd/system/n-mail.service ]]; then
   systemctl disable --now n-mail.service >/dev/null 2>&1 || true
   rm -f /etc/systemd/system/n-mail.service

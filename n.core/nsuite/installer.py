@@ -110,7 +110,8 @@ def needed_dirs(selected: List[str]) -> List[str]:
     return dirs
 
 
-def run_plan(plan: List[Step], repo: Optional[str] = None, log: Callable[[str], None] = print) -> bool:
+def run_plan(plan: List[Step], repo: Optional[str] = None, log: Callable[[str], None] = print,
+             yes: bool = False) -> bool:
     repo = repo or repo_root()
     for s in plan:
         if s.action == "missing":
@@ -121,7 +122,8 @@ def run_plan(plan: List[Step], repo: Optional[str] = None, log: Callable[[str], 
             continue
         log(f"\n━━ {s.title}: {'обновление' if s.action == 'update' else 'установка'} {s.src_version} ━━")
         script = os.path.join(repo, suite.components()[s.id]["dir"], "install.sh")
-        r = subprocess.run(["bash", script] + s.args, cwd=os.path.dirname(script))
+        env = dict(os.environ, NSUITE_YES="1") if yes else None
+        r = subprocess.run(["bash", script] + s.args, cwd=os.path.dirname(script), env=env)
         if r.returncode != 0:
             log(f"✗ {s.title}: установщик завершился с ошибкой ({r.returncode}). Остальное не трогаю.")
             return False

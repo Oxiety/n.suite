@@ -114,7 +114,7 @@ def wizard(term: Term, existing: Optional[Site] = None) -> Optional[Tuple[Site, 
                 (E.TYPE_STATIC, "Статический сайт", "папка с HTML/CSS/JS"),
                 (E.TYPE_PROXY, "Приложение", "перенаправлять на порт программы (Node, Python, Docker…)"),
                 (E.TYPE_REDIRECT, "Редирект", "отправлять посетителей на другой адрес"),
-            ], subtitle=[st("Что ты хочешь выкатить?", C.text, bold=True)], width=84,
+            ], subtitle=[st("Что вы хотите выкатить?", C.text, bold=True)], width=84,
                 selected=[E.TYPE_STATIC, E.TYPE_PROXY, E.TYPE_REDIRECT].index(d["type"]), keys=False)
             if r is None:
                 return None
@@ -152,7 +152,7 @@ def wizard(term: Term, existing: Optional[Site] = None) -> Optional[Tuple[Site, 
             errs = [x for x in E.check_issues(tmp, [s for s in sites if not existing or s.name != existing.name], ls)
                     if x.level == "error" and not x.text.startswith("HTTPS")]
             if errs:
-                message(term, "Конфликт порта", [st(errs[0].text, C.bad), "", "Выбери другой порт или другой домен."], "err")
+                message(term, "Конфликт порта", [st(errs[0].text, C.bad), "", "Выберите другой порт или другой домен."], "err")
                 continue
             i += 1
         elif step == "target":
@@ -209,7 +209,7 @@ def wizard(term: Term, existing: Optional[Site] = None) -> Optional[Tuple[Site, 
                     items.append(("s", "Создать, но не запускать", "сайт появится в списке остановленным"))
             items += [("v", "Показать конфиг", "как он будет записан"), ("b", "Назад", "изменить ответы"),
                       ("x", "Отмена", "ничего не создавать")]
-            r = menu(term, "Проверь и подтверди", items, subtitle=lines + [""], width=84)
+            r = menu(term, "Проверьте и подтвердите", items, subtitle=lines + [""], width=84)
             if r in (None, "x"):
                 if r is None or confirm(term, ["Выйти из мастера без сохранения?"]):
                     return None
@@ -257,7 +257,7 @@ def _step_target(term: Term, d: Dict[str, Any], existing: Optional[Site], ctx: L
             except RuntimeError:
                 suggested = 8001
         busy = {l.port: l.process for l in ls if l.process}
-        hint = f"Порт, на котором слушает твоё приложение. Свободный порт для нового: {suggested}."
+        hint = f"Порт, на котором слушает ваше приложение. Свободный порт для нового: {suggested}."
         r = prompt_text(term, title, "Порт приложения (на 127.0.0.1)", str(suggested), E.validate_port,
                         context=ctx, step=tag, hint=hint)
         if r is None:
@@ -304,10 +304,10 @@ def issue_cert(term: Term, s: Site) -> Tuple[str, str]:
             "На сервере не установлен certbot — программа выпуска сертификатов Let's Encrypt.", "",
             st("Установка (одна команда):", C.text, bold=True),
             "  sudo apt install certbot", "",
-            "Потом снова выбери «HTTPS» для этого сайта."], "warn")
+            "Потом снова выберите «HTTPS» для этого сайта."], "warn")
         return ("warn", "certbot не установлен.")
     if not s.enabled:
-        return ("warn", "Сначала запусти сайт — Let's Encrypt проверяет его по HTTP.")
+        return ("warn", "Сначала запустите сайт — Let's Encrypt проверяет его по HTTP.")
     ips = []
     for dom in s.domains:
         if dom.startswith("*."):
@@ -335,7 +335,7 @@ def issue_cert(term: Term, s: Site) -> Tuple[str, str]:
         rc = subprocess.call(cmd)
     core.audit("certbot " + s.name, f"rc={rc}")
     if rc != 0 or not E.cert_exists(s):
-        return ("err", "Сертификат не выпущен. Проверь DNS и что порт 80 открыт в файрволе / Security Group.")
+        return ("err", "Сертификат не выпущен. Проверьте DNS и что порт 80 открыт в файрволе / Security Group.")
     s2 = copy.deepcopy(s)
     s2.ssl = True
     out = E.save_site(s2, start=True)
@@ -409,7 +409,7 @@ def act_edit(term: Term, row):
     if not s.managed:
         message(term, "Это внешний конфиг", [
             "Сайт создан не мастером dummy-nginx, поэтому настройки через мастер недоступны.", "",
-            "Используй «Редактировать конфиг» (X) — изменения проверяются и откатываются при ошибке."], "warn")
+            "Используйте «Редактировать конфиг» (X) — изменения проверяются и откатываются при ошибке."], "warn")
         return None
     if s.custom and not confirm(term, [st("Конфиг этого сайта правили вручную.", C.warn, bold=True),
                                        "Мастер перезапишет файл по настройкам, ручные правки будут потеряны",
@@ -479,7 +479,7 @@ def act_raw_edit(term: Term, row):
         if out.ok:
             return ("ok", "Конфиг сохранён и применён." if s.enabled else out.message)
         r = menu(term, "Конфиг не прошёл проверку", [
-            ("e", "Исправить", "вернуться в редактор с твоими правками"),
+            ("e", "Исправить", "вернуться в редактор с вашими правками"),
             ("d", "Отбросить правки", "оставить как было")],
             subtitle=[st(out.message, C.bad, bold=True)] + [""] + out.detail.splitlines()[:10], width=96)
         if r == "e":
@@ -535,7 +535,7 @@ def act_delete(term: Term, row):
                           "Конфиг будет остановлен и убран, но его копия сохранится в бэкапах.",
                           "Файлы сайта и журналы НЕ удаляются."], "Удаление", danger=True, yes="Удалить", no="Отмена"):
         return ("info", "Отменено.")
-    typed = prompt_text(term, "Подтверждение", f"Для подтверждения введи имя сайта: {s.name}", "",
+    typed = prompt_text(term, "Подтверждение", f"Для подтверждения введите имя сайта: {s.name}", "",
                         lambda v: None if v == s.name else "Имя не совпадает.", allow_empty=True)
     if typed != s.name:
         return ("info", "Отменено.")
@@ -552,7 +552,7 @@ def act_backups(term: Term, row):
         return ("info", "Копий конфига пока нет — они создаются автоматически при каждом изменении.")
     items = [(str(i), os.path.basename(b), time.strftime("%d.%m.%Y %H:%M", time.localtime(os.path.getmtime(b))))
              for i, b in enumerate(bks[:12])]
-    r = menu(term, f"Откат · {s.name}", items, subtitle=[st("Выбери копию — покажу её и предложу вернуть.", C.dim)], width=90, keys=False)
+    r = menu(term, f"Откат · {s.name}", items, subtitle=[st("Выберите копию — покажу её и предложу вернуть.", C.dim)], width=90, keys=False)
     if r is None:
         return None
     path = bks[int(r)]
@@ -754,5 +754,5 @@ def run(term: Term) -> None:
     ]
     with term.section("dummy-nginx"):
         list_view(term, "Сайты", cols, _load_rows, acts, detail=_detail, info=_info, refresh=4.0,
-                  empty="Сайтов пока нет. Нажми N — мастер создаст первый за минуту.", on_enter=act_open_menu,
+                  empty="Сайтов пока нет. Нажмите N — мастер создаст первый за минуту.", on_enter=act_open_menu,
                   sel_hint="меню", card=_card)

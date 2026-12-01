@@ -149,7 +149,7 @@ def run_view(term: Term) -> None:
     def new(term: Term, row):
         pr = profiles()
         if not pr:
-            return ("warn", "Нет профилей резервного копирования. Добавь: клавиша A.")
+            return ("warn", "Нет профилей резервного копирования. Добавьте: клавиша A.")
         items = [(k, v.get("title", k), ", ".join(v["paths"])) for k, v in pr.items()]
         key = menu(term, "Для чего делаем копию?", items, width=100, keys=False) if len(items) > 1 else items[0][0]
         if key is None:
@@ -178,9 +178,9 @@ def run_view(term: Term) -> None:
         ok, msg = spinner(term, "Распаковываю…", lambda: extract_staging(row["path"]))
         if ok:
             message(term, "Готово", ["Содержимое распаковано сюда:", "", st(msg, C.acc, bold=True), "",
-                                     "Проверь файлы и скопируй нужное на место вручную."], "ok")
+                                     "Проверьте файлы и скопируйте нужное на место вручную."], "ok")
             return ("ok", "Распаковано.")
-        return ("err", msg[:100])
+        return ("err", msg)
 
     def delete(term: Term, row):
         if not confirm(term, [f"Удалить архив {row['name']}?", "Это нельзя отменить."], "Удаление", danger=True, yes="Удалить", no="Отмена"):
@@ -223,7 +223,7 @@ def run_view(term: Term) -> None:
         Col("Дата", lambda r: time.strftime("%d.%m.%Y %H:%M", time.localtime(r["mtime"])), 17),
         Col("Профиль", "profile", 16, color=lambda r: C.acc),
         Col("Размер", lambda r: core.human_size(r["size"]), 11, "r"),
-        Col("Сумма", lambda r: "✔ sha256" if r["has_sha"] else "—", 10, color=lambda r: C.ok if r["has_sha"] else C.dim),
+        Col("Сумма", lambda r: "✓ sha256" if r["has_sha"] else "—", 10, color=lambda r: C.ok if r["has_sha"] else C.dim),
         Col("Файл", "name", 0, color=lambda r: C.dim),
     ]
     acts = [Act("n", "Создать копию", new, needs_row=False), Act("v", "Проверить", ver),
@@ -231,7 +231,7 @@ def run_view(term: Term) -> None:
             Act("p", "Очистка", prune_all, needs_row=False)]
     def card(r):
         return (f"{r['profile']}  {time.strftime('%d.%m %H:%M', time.localtime(r['mtime']))}",
-                f"{core.human_size(r['size'])}" + (" · sha256 ✔" if r["has_sha"] else ""), C.acc)
+                f"{core.human_size(r['size'])}" + (" · sha256 ✓" if r["has_sha"] else ""), C.acc)
 
     list_view(term, "Резервные копии", cols, load, acts, on_enter=ver, sel_hint="проверить",
-              empty="Копий пока нет. Нажми N, чтобы создать первую.", card=card)
+              empty="Копий пока нет. Нажмите N, чтобы создать первую.", card=card)

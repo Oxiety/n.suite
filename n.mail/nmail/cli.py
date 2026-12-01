@@ -13,6 +13,7 @@ HELP = f"""\
 {PRODUCT} {__version__} — почтовый клиент n.suite (терминал + веб).
 
   nmail                         терминальный клиент (двухпанельный)
+  nmail setup                   первоначальная настройка: домен, адреса IMAP/SMTP, пользователи веб-интерфейса
   nmail web                     запустить веб-сервер (его запускает systemd: n-mail.service)
   nmail list [папка] [N]        последние письма: inbox|sent|junk|trash (по умолчанию inbox, 20)
   nmail send -t КОМУ [-s ТЕМА] [-a ФАЙЛ]...   отправить письмо; текст — со stdin
@@ -20,7 +21,7 @@ HELP = f"""\
   nmail --selftest              самопроверка установки
 
 Пароль берётся из ~/.config/nmail/config.toml (password / password_file), переменной NMAIL_PASSWORD
-или спрашивается при запуске. Подробности — в README.md.
+или запрашивается при запуске. Подробности: README.md.
 """
 
 
@@ -28,7 +29,7 @@ def _password(cfg) -> str:
     pw = config.resolve_password(cfg) or os.environ.get("NMAIL_PASSWORD", "")
     if not pw:
         if not sys.stdin.isatty():
-            sys.stderr.write("Пароль не задан: используй NMAIL_PASSWORD или password_file в config.toml.\n")
+            sys.stderr.write("Пароль не задан: укажите NMAIL_PASSWORD или password_file в config.toml.\n")
             sys.exit(2)
         pw = getpass.getpass("Пароль: ")
     return pw
@@ -49,7 +50,7 @@ def selftest() -> int:
         except SyntaxError as exc:
             print(f"  ошибка в {p.name}: {exc}")
             bad += 1
-    for name in ("nui.term", "nmail.config", "nmail.mailcore", "nmail.sanitize", "nmail.web", "nmail.tui"):
+    for name in ("nui.term", "nmail.config", "nmail.mailcore", "nmail.sanitize", "nmail.setup", "nmail.web", "nmail.tui"):
         try:
             importlib.import_module(name)
         except Exception as exc:  # noqa: BLE001
@@ -80,10 +81,18 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
     if cmd == "--selftest":
         return selftest()
+    if cmd == "setup":
+        from . import setup
+        return setup.run(argv[1:])
     if cmd == "web":
         from . import web
         return web.serve(config.load(web=True))
     cfg = config.load()
+    for e in cfg.get("_errors", []):
+        print(f"Предупреждение: не удалось прочитать конфигурацию: {e}", file=sys.stderr)
+    if cmd in ("tui", "send") and not config.is_configured(cfg):
+        print(config.NOT_CONFIGURED, file=sys.stderr)
+        return 2
     if cmd == "tui":
         from nui import term as ui
         from . import tui
@@ -97,7 +106,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             return tui.run(term, cfg)
     if cmd == "list":
         folder = argv[1] if len(argv) > 1 else "inbox"
-        n = int(argv[2]) if len(argv) > 2 and argv[2].isdigit() else 20
+        n = min(int(argv[2]), 500) if len(argv) > 2 and argv[2].isdigit() and int(argv[2]) > 0 else 20
         try:
             with mailcore.Mail(cfg, _user(cfg), _password(cfg)) as m:
                 info = m.folders().get(folder)
@@ -109,10 +118,17 @@ def main(argv: Optional[List[str]] = None) -> int:
             print(f"Ошибка: {exc}")
             return 1
         print(f"{info.title}: {total} писем")
+        import shutil
         import time
+        narrow = shutil.get_terminal_size((80, 24)).columns < 80
         for r in rows:
             d = time.strftime("%d.%m %H:%M", time.localtime(r["ts"])) if r["ts"] else " " * 11
-            print(f"{'*' if not r['seen'] else ' '} {d}  {r['from_name'][:24]:<24}  {r['subject']}")
+            mark = "*" if not r["seen"] else " "
+            who = r["from_name"] or r["from"]
+            if narrow:      # узкий экран (телефон): отправитель и тема на отдельных строках, без обрезки
+                print(f"{mark} {d}  {who}\n    {r['subject'] or '(без темы)'}")
+            else:
+                print(f"{mark} {d}  {who[:24]:<24}  {r['subject'] or '(без темы)'}")
         return 0
     if cmd == "send":
         import argparse
@@ -124,12 +140,16 @@ def main(argv: Optional[List[str]] = None) -> int:
         a = ap.parse_args(argv[1:])
         body = sys.stdin.read() if not sys.stdin.isatty() else ""
         if not body and sys.stdin.isatty():
-            print("Текст письма: пиши, закончи Ctrl+D")
+            print("Введите текст письма. Для завершения нажмите Ctrl+D.")
             body = sys.stdin.read()
         atts = []
         for path in a.attach:
-            with open(os.path.expanduser(path), "rb") as fh:
-                atts.append(mailcore.Attachment(os.path.basename(path), mimetypes.guess_type(path)[0] or "application/octet-stream", fh.read()))
+            try:
+                with open(os.path.expanduser(path), "rb") as fh:
+                    atts.append(mailcore.Attachment(os.path.basename(path), mimetypes.guess_type(path)[0] or "application/octet-stream", fh.read()))
+            except OSError as exc:
+                print(f"Ошибка: не удалось прочитать вложение «{path}»: {exc.strerror or exc}")
+                return 1
         user, pw = _user(cfg), _password(cfg)
         try:
             msg, rc = mailcore.build_message(cfg, user, a.to, a.subject, body, cc=a.cc, attachments=atts)

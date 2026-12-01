@@ -11,7 +11,7 @@ env.cfg["secure_cookie"] = False
 _orig = web.Handler.do_GET
 def demo_get(self):
     if self.path == "/demo-login":
-        c = self.app.create("northling", "secret")
+        c = self.app.create("testuser", "secret")
         self.send_response(302); self.send_header("Location", "/"); self.send_header("Set-Cookie", f"{web.COOKIE}={c}; Path=/"); self.send_header("Content-Length", "0"); self.end_headers(); return
     _orig(self)
 web.Handler.do_GET = demo_get

@@ -43,6 +43,54 @@ class Base(unittest.TestCase):
         with open(p, "w") as fh: fh.write(text)
 
 
+class ManageTests(Base):
+    def test_delete_user_plans_and_guards(self):
+        plan, err = people.plan_delete("bob", False)
+        self.assertEqual(plan, [["userdel", "bob"]], err)
+        plan, err = people.plan_delete("bob", True)
+        self.assertEqual(plan[-1], ["userdel", "-r", "bob"])
+        self.assertEqual(plan[1][:2], ["tar", "-czf"])
+        self.assertIn(people.REMOVED_DIR, plan[1][2])
+        for user, word in (("anna", "себя"), ("root", "системная"), ("ghost", "нет")):
+            plan, err = people.plan_delete(user, False)
+            self.assertIsNone(plan); self.assertIn(word, err)
+
+    def test_last_admin_is_protected(self):
+        os.environ["STK_INVOKER"] = "bob"
+        plan, err = people.plan_delete("anna", False)
+        self.assertIsNone(plan); self.assertIn("последний администратор", err)
+
+    def test_home_outside_home_dir_is_refused(self):
+        self.w("etc/passwd", "root:x:0:0:root:/root:/bin/bash\nanna:x:1000:1000::/home/anna:/bin/bash\n"
+                             "svc:x:1002:1002::/srv/app:/bin/bash\n")
+        plan, err = people.plan_delete("svc", True)
+        self.assertIsNone(plan); self.assertIn("вне /home", err)
+        self.assertEqual(people.plan_delete("svc", False)[0], [["userdel", "svc"]])
+
+    def test_lock_unlock(self):
+        self.assertEqual(people.plan_lock("bob", False)[0], [["usermod", "-U", "bob"]])
+        self.assertIn("уже", people.plan_lock("bob", True)[1])
+        self.assertIn("себя", people.plan_lock("anna", True)[1])
+        self.assertIn("root", people.plan_lock("root", True)[1])
+        self.assertEqual(people.plan_lock("anna", False)[0], None)
+
+    def test_groups_create_delete(self):
+        self.assertEqual(people.plan_group_create("team")[0], [["groupadd", "team"]])
+        for bad in ("", "Team", "1a", "devs"):
+            self.assertIsNone(people.plan_group_create(bad)[0], bad)
+        self.assertEqual(people.plan_group_delete("devs")[0], [["groupdel", "devs"]])
+        self.assertIn("основная", people.plan_group_delete("bob")[1])
+        self.assertIn("системная", people.plan_group_delete("docker")[1])
+        self.assertIn("нет", people.plan_group_delete("ghost")[1])
+
+    def test_groups_info(self):
+        names = [g.name for g in people.groups_info()]
+        self.assertIn("devs", names); self.assertIn("sudo", names); self.assertNotIn("root", names)
+        self.assertIn("root", [g.name for g in people.groups_info(True)])
+        devs = next(g for g in people.groups_info() if g.name == "devs")
+        self.assertEqual(devs.members, ["bob"])
+
+
 class PeopleTests(Base):
     def test_accounts_parse(self):
         a = {x.name: x for x in people.accounts()}
@@ -67,7 +115,7 @@ class PeopleTests(Base):
         self.assertIsNone(people.plan_group("bob", "root", True)[0])
         self.assertIn("уже", people.plan_group("bob", "devs", True)[1])
         self.assertEqual(people.plan_group("bob", "devs", False)[0], [["gpasswd", "-d", "bob", "devs"]])
-        plan, err = people.plan_group("anna", "sudo", False)       # анна — это ты и единственный админ
+        plan, err = people.plan_group("anna", "sudo", False)       # анна — это вы и единственный админ
         self.assertIsNone(plan); self.assertIn("sudo", err)
         self.assertIn("администратор", people.group_warning("root"))
         self.assertTrue(people.group_warning("docker"))
@@ -165,7 +213,7 @@ class WhatsUpTests(unittest.TestCase):
 
     def test_healthy(self):
         fs = whatsup.diagnose(self.healthy())
-        self.assertEqual(fs, []); self.assertIn("🟢", whatsup.verdict(fs))
+        self.assertEqual(fs, []); self.assertIn("[ok]", whatsup.verdict(fs))
 
     def test_problems_sorted_worst_first_and_explained(self):
         fs = whatsup.diagnose(self.healthy(disks=[("/", .97, 97, 100)], failed=["app.service"], oom=2, reboot_required=True, nginx_errors={"perm": 3}))
@@ -173,7 +221,7 @@ class WhatsUpTests(unittest.TestCase):
         txt = "\n".join(f.title + f.why + f.todo for f in fs)
         for w in ("почти полон", "app", "памяти", "прав", "перезагрузк"):
             self.assertIn(w, txt)
-        self.assertIn("🔴", whatsup.verdict(fs))
+        self.assertIn("[!]", whatsup.verdict(fs))
         for f in fs:
             self.assertTrue(f.why and f.todo)
 

@@ -18,13 +18,13 @@ import fakeservers as fs  # noqa: E402
 CRLF = lambda s: s.replace("\n", "\r\n").encode("utf-8")
 
 RU_TEXT = "Привет! Это тестовое письмо про сервер. " * 3
-M_PLAIN = (b"From: =?utf-8?B?0JDQu9C40YHQsA==?= <alice@example.com>\r\nTo: northling@northling.space\r\n"
+M_PLAIN = (b"From: =?utf-8?B?0JDQu9C40YHQsA==?= <alice@example.com>\r\nTo: testuser@example.com\r\n"
            b"Subject: =?utf-8?B?0KLQtdGB0YIg0L/QuNGB0YzQvNCw?=\r\nDate: Thu, 26 Nov 2026 10:00:00 +0200\r\n"
            b"Message-ID: <m1@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\n"
            b"Content-Transfer-Encoding: base64\r\n\r\n" + base64.encodebytes(RU_TEXT.encode()).replace(b"\n", b"\r\n"))
 PNG = base64.b64encode(b"\x89PNG\r\n\x1a\nfakepng").decode()
 M_HTML = CRLF(f"""From: Shop <shop@example.org>
-To: northling@northling.space
+To: testuser@example.com
 Subject: Promo
 Date: Fri, 27 Nov 2026 09:30:00 +0200
 Message-ID: <m2@example.org>
@@ -52,7 +52,7 @@ Content-Transfer-Encoding: base64
 --R--
 """)
 M_ATT = CRLF("""From: bob@example.net
-To: northling@northling.space
+To: testuser@example.com
 Cc: carol@example.net
 Subject: Report
 Date: Fri, 27 Nov 2026 11:00:00 +0200
@@ -74,7 +74,7 @@ Content-Transfer-Encoding: base64
 AAECAwQ=
 --X--
 """)
-M_SPAM = CRLF("From: spam@bad.biz\nTo: northling@northling.space\nSubject: WIN MONEY\nDate: Fri, 27 Nov 2026 08:00:00 +0200\nContent-Type: text/plain\n\nbuy now\n")
+M_SPAM = CRLF("From: spam@bad.biz\nTo: testuser@example.com\nSubject: WIN MONEY\nDate: Fri, 27 Nov 2026 08:00:00 +0200\nContent-Type: text/plain\n\nbuy now\n")
 
 
 class Env:
@@ -87,7 +87,7 @@ class Env:
         self.smtp = fs.start_smtp()
         self.cfg = json.loads(json.dumps(config.DEFAULTS))
         self.cfg.update(imap_ssl=False, imap_port=self.imap.server_address[1], smtp_starttls=False,
-                        smtp_port=self.smtp.server_address[1], secure_cookie=False)
+                        smtp_port=self.smtp.server_address[1], secure_cookie=False, allowed_users=["testuser"])
 
     def stop(self):
         for s in (self.imap, self.smtp):
@@ -99,7 +99,7 @@ class CoreTests(unittest.TestCase):
     def setUp(self):
         self.env = Env()
         self.env.start()
-        self.m = Mail(self.env.cfg, "northling", "secret").open()
+        self.m = Mail(self.env.cfg, "testuser", "secret").open()
 
     def tearDown(self):
         self.m.close()
@@ -107,12 +107,12 @@ class CoreTests(unittest.TestCase):
 
     def test_bad_password(self):
         with self.assertRaises(AuthError):
-            Mail(self.env.cfg, "northling", "nope").open()
+            Mail(self.env.cfg, "testuser", "nope").open()
 
     def test_unreachable(self):
         cfg = dict(self.env.cfg, imap_port=1)
         with self.assertRaises(MailError):
-            Mail(cfg, "northling", "secret").open()
+            Mail(cfg, "testuser", "secret").open()
 
     def test_folders_and_counts(self):
         fl = {f.role: f for f in self.m.folder_list()}
@@ -128,7 +128,7 @@ class CoreTests(unittest.TestCase):
         self.env.store.folders["Sent Items"] = []
         self.env.store.next["Sent Items"] = 1
         del self.env.store.folders["Sent"]
-        m = Mail(self.env.cfg, "northling", "secret").open()
+        m = Mail(self.env.cfg, "testuser", "secret").open()
         self.assertEqual(m.folders()["sent"].name, "Sent Items")
         m.close()
 
@@ -183,13 +183,13 @@ class CoreTests(unittest.TestCase):
     def test_send_and_copy(self):
         cfg = self.env.cfg
         att = mailcore.Attachment("файл.txt", "text/plain", "данные".encode())
-        msg, rc = mailcore.build_message(cfg, "northling", "dest@example.com", "Тема письма", "Текст: привет\nвторая строка",
+        msg, rc = mailcore.build_message(cfg, "testuser", "dest@example.com", "Тема письма", "Текст: привет\nвторая строка",
                                          cc="cc@example.com", attachments=[att], in_reply_to="<m3@example.net>",
                                          references="<m0@example.net> <m3@example.net>")
-        warns = mailcore.send(cfg, "northling", "secret", msg, rc)
+        warns = mailcore.send(cfg, "testuser", "secret", msg, rc)
         self.assertEqual(warns, [])
         mf, rcpts, data = self.env.smtp.received[0]
-        self.assertEqual(mf, "northling@northling.space")
+        self.assertEqual(mf, "testuser@example.com")
         self.assertEqual(rcpts, ["dest@example.com", "cc@example.com"])
         data.decode("ascii")   # smtputf8 выключен: на проводе только ASCII
         got = email.message_from_bytes(data, policy=email.policy.default)
@@ -203,27 +203,27 @@ class CoreTests(unittest.TestCase):
     def test_send_errors(self):
         cfg = self.env.cfg
         self.env.smtp.bad_rcpts.add("ghost@example.com")
-        msg, rc = mailcore.build_message(cfg, "northling", "ghost@example.com", "x", "y")
+        msg, rc = mailcore.build_message(cfg, "testuser", "ghost@example.com", "x", "y")
         with self.assertRaises(MailError) as cm:
-            mailcore.send(cfg, "northling", "secret", msg, rc)
+            mailcore.send(cfg, "testuser", "secret", msg, rc)
         self.assertIn("ghost@example.com", str(cm.exception))
         with self.assertRaises(AuthError):
-            mailcore.send(cfg, "northling", "wrong", msg, ["a@b.c"])
+            mailcore.send(cfg, "testuser", "wrong", msg, ["a@b.c"])
         with self.assertRaises(MailError):
-            mailcore.build_message(cfg, "northling", "", "x", "y")
+            mailcore.build_message(cfg, "testuser", "", "x", "y")
         big = mailcore.Attachment("big.bin", "application/octet-stream", b"0" * (21 * 1024 * 1024))
         with self.assertRaises(MailError):
-            mailcore.build_message(cfg, "northling", "a@b.co", "x", "y", attachments=[big])
+            mailcore.build_message(cfg, "testuser", "a@b.co", "x", "y", attachments=[big])
 
     def test_reply(self):
         p = self.m.get("INBOX", 3)
-        d = mailcore.reply_draft(p, "northling@northling.space")
+        d = mailcore.reply_draft(p, "testuser@example.com")
         self.assertEqual(d["to"], "bob@example.net")
         self.assertEqual(d["subject"], "Re: Report")
         self.assertTrue(d["body"].count("> See attached.") == 1)
         self.assertEqual(d["in_reply_to"], "<m3@example.net>")
         self.assertEqual(d["references"], "<m0@example.net> <m3@example.net>")
-        self.assertIn("carol@example.net", mailcore.reply_draft(p, "northling@northling.space", all_=True)["cc"])
+        self.assertIn("carol@example.net", mailcore.reply_draft(p, "testuser@example.com", all_=True)["cc"])
         p.subject = "Re: Report"
         self.assertEqual(mailcore.reply_draft(p, "x@y.z")["subject"], "Re: Report")
 
@@ -263,7 +263,7 @@ class WebTests(unittest.TestCase):
         c.close()
         return out
 
-    def login(self, user="northling", pw="secret"):
+    def login(self, user="testuser", pw="secret"):
         return self.req("POST", "/api/login", {"user": user, "password": pw})
 
     def test_static_and_headers(self):
@@ -281,7 +281,7 @@ class WebTests(unittest.TestCase):
         self.assertEqual(self.req("GET", "/api/folders")[0], 401)
         self.assertEqual(self.login(pw="bad")[0], 401)
         self.assertEqual(self.login(user="root", pw="secret")[0], 401)     # не из allowed_users
-        s, _, r = self.req("POST", "/api/login", {"user": "northling", "password": "secret"}, csrf=False)
+        s, _, r = self.req("POST", "/api/login", {"user": "testuser", "password": "secret"}, csrf=False)
         self.assertEqual(s, 403)
         s, d, r = self.login()
         self.assertEqual(s, 200)
@@ -289,13 +289,13 @@ class WebTests(unittest.TestCase):
         self.assertIn("HttpOnly", sc)
         self.assertIn("SameSite=Strict", sc)
         s, d, _ = self.req("GET", "/api/me")
-        self.assertEqual((s, d["address"]), (200, "northling@northling.space"))
+        self.assertEqual((s, d["address"]), (200, "testuser@example.com"))
         self.assertNotIn("secret", sc)
         self.cookie = self.cookie[:-3] + "xyz"
         self.assertEqual(self.req("GET", "/api/me")[0], 401)
 
     def test_login_with_full_address(self):
-        self.assertEqual(self.login(user="northling@northling.space")[0], 200)
+        self.assertEqual(self.login(user="testuser@example.com")[0], 200)
 
     def test_logout(self):
         self.login()
@@ -397,7 +397,7 @@ class WebTests(unittest.TestCase):
         _mf, rcpts, data = self.env.smtp.received[0]
         got = email.message_from_bytes(data, policy=email.policy.default)
         self.assertEqual(got["Subject"], "Привет")
-        self.assertEqual(got["From"], "northling@northling.space")
+        self.assertEqual(got["From"], "testuser@example.com")
         self.assertEqual([a.get_filename() for a in got.iter_attachments()], ["заметка.txt"])
         self.assertEqual(len(self.env.store.folders["Sent"]), 1)
         body, h = self.multipart({"to": "not an address", "subject": "x", "body": "y"}, [])
@@ -452,7 +452,7 @@ class SharedConfigTests(unittest.TestCase):
 
     def test_without_shared_config_defaults_stay(self):
         c = config.load(web=True)
-        self.assertEqual((c["domain"], c["allowed_users"]), ("northling.space", ["northling"]))
+        self.assertEqual((c["domain"], c["allowed_users"]), ("example.com", []))
 
     def test_shared_config_overrides_defaults(self):
         self.write(os.path.join(self.tmp, "config.json"), {"domain": "example.org", "admin": "alice"})
@@ -471,7 +471,121 @@ class SharedConfigTests(unittest.TestCase):
     def test_garbage_shared_values_are_ignored(self):
         self.write(os.path.join(self.tmp, "config.json"), {"domain": 5, "admin": ["x"]})
         c = config.load(web=True)
-        self.assertEqual((c["domain"], c["allowed_users"]), ("northling.space", ["northling"]))
+        self.assertEqual((c["domain"], c["allowed_users"]), ("example.com", []))
+
+
+class HardeningTests(unittest.TestCase):
+    def test_sanitize_self_closed_iframe_keeps_rest(self):
+        from nmail import sanitize
+        out = sanitize.render('<p>a</p><iframe src="x" /><embed src="y"><p>end</p>', {})
+        self.assertIn("end", out)
+        self.assertNotIn("<iframe", out)
+        self.assertNotIn("<embed", out)
+
+    def test_sanitize_css_escape_bypass(self):
+        from nmail import sanitize
+        out = sanitize.render('<p style="background:u\\72l(http://x/)">a</p><style>a{b:\\75rl(http://x/)}</style>', {})
+        body = out.split("<body>")[1]
+        self.assertNotIn("style=", body)         # атрибут с escape-последовательностью отброшен
+        self.assertNotIn("\\", body)
+        self.assertNotIn("url(", body)
+
+    def test_recipient_limits_and_garbage(self):
+        many = ",".join(f"u{i}@example.com" for i in range(101))
+        with self.assertRaises(MailError):
+            mailcore.parse_recipients(many)
+        with self.assertRaises(MailError):
+            mailcore.parse_recipients('"a b"@example.com')
+
+    def test_attachment_name_control_chars(self):
+        cfg = json.loads(json.dumps(config.DEFAULTS))
+        att = mailcore.Attachment("a\r\nBcc: x@y.z.txt", "text/plain", b"x")
+        msg, _ = mailcore.build_message(cfg, "u", "a@example.com", "s", "b", attachments=[att])
+        self.assertNotIn("Bcc", [k for k, _v in msg.items()])
+        bad = mailcore.Attachment("f", "bad type/x y", b"x")
+        mailcore.build_message(cfg, "u", "a@example.com", "s", "b", attachments=[bad])
+
+    def test_net_reason_is_russian(self):
+        self.assertIn("не запущена", mailcore.net_reason(ConnectionRefusedError()))
+        cfg = dict(config.DEFAULTS, imap_ssl=False, imap_port=1)
+        with self.assertRaises(MailError) as cm:
+            Mail(cfg, "u", "p").open()
+        self.assertIn("Dovecot", str(cm.exception))
+
+    def test_smtp_unreachable_mentions_postfix(self):
+        cfg = dict(config.DEFAULTS, smtp_port=1, smtp_starttls=False)
+        msg, rc = mailcore.build_message(cfg, "u", "a@example.com", "s", "b")
+        with self.assertRaises(MailError) as cm:
+            mailcore.send(cfg, "u", "p", msg, rc)
+        self.assertIn("Postfix", str(cm.exception))
+
+
+class SetupTests(unittest.TestCase):
+    def test_setup_writes_config_644_without_secrets(self):
+        import io, contextlib, stat, tempfile
+        from nmail import setup
+        with tempfile.TemporaryDirectory() as td:
+            path = os.path.join(td, "config.json")
+            with open(path, "w") as f:
+                json.dump({"password": "leak", "page_size": 10}, f)
+            with contextlib.redirect_stdout(io.StringIO()):
+                rc = setup.run(["--domain", "Mail.Example.org", "--users", "ivanov, petrov", "--config", path])
+            self.assertEqual(rc, 0)
+            self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o644)
+            data = json.load(open(path))
+            self.assertEqual((data["domain"], data["allowed_users"], data["page_size"]), ("mail.example.org", ["ivanov", "petrov"], 10))
+            self.assertNotIn("password", data)
+
+    def test_setup_rejects_placeholder_and_bad_user(self):
+        import io, contextlib, tempfile
+        from nmail import setup
+        with tempfile.TemporaryDirectory() as td:
+            path = os.path.join(td, "c.json")
+            with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(setup.run(["--domain", "example.com", "--users", "a", "--config", path]), 2)
+                self.assertEqual(setup.run(["--domain", "mail.example.org", "--users", "a b;c/d", "--config", path]), 2)
+            self.assertFalse(os.path.exists(path))
+
+    def test_is_configured(self):
+        self.assertFalse(config.is_configured(config.DEFAULTS))
+        self.assertTrue(config.is_configured({"domain": "mail.example.org"}))
+
+
+class WebHardeningTests(unittest.TestCase):
+    def test_negative_attachment_index_rejected_and_empty_allowed_users(self):
+        env = Env()
+        env.start()
+        try:
+            srv = web.make_server(env.cfg, "127.0.0.1", 0)
+            threading.Thread(target=srv.serve_forever, daemon=True).start()
+            port = srv.server_address[1]
+
+            def call(method, path, body=None, cookie=""):
+                c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+                h = {"X-NMail": "1", "Cookie": cookie}
+                if body is not None:
+                    h["Content-Type"] = "application/json"
+                c.request(method, path, json.dumps(body) if body is not None else None, h)
+                r = c.getresponse()
+                return r.status, r.getheader("Set-Cookie"), r.read()
+            s, ck, _ = call("POST", "/api/login", {"user": "testuser", "password": "secret"})
+            self.assertEqual(s, 200)
+            cookie = ck.split(";")[0]
+            uid = Mail(env.cfg, "testuser", "secret").open().list_messages("INBOX", 0, 10, previews=False)[0]
+            att_uid = [m["uid"] for m in uid if m["subject"] == "Report"][0]
+            self.assertEqual(call("GET", f"/api/att?folder=inbox&uid={att_uid}&i=-1", cookie=cookie)[0], 400)
+            self.assertEqual(call("GET", f"/api/att?folder=inbox&uid={att_uid}&i=0", cookie=cookie)[0], 200)
+            srv.shutdown()
+            srv.server_close()
+            env.cfg["allowed_users"] = []
+            srv2 = web.make_server(env.cfg, "127.0.0.1", 0)
+            threading.Thread(target=srv2.serve_forever, daemon=True).start()
+            port = srv2.server_address[1]
+            self.assertEqual(call("POST", "/api/login", {"user": "x", "password": "y"})[0], 503)
+            srv2.shutdown()
+            srv2.server_close()
+        finally:
+            env.stop()
 
 
 if __name__ == "__main__":

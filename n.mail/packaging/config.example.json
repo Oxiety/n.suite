@@ -1,5 +1,5 @@
 {
-  "domain": "northling.space",
+  "domain": "example.com",
   "from_name": "",
   "imap_host": "127.0.0.1",
   "imap_port": 993,
@@ -9,7 +9,7 @@
   "smtp_port": 587,
   "smtp_starttls": true,
   "smtp_verify": false,
-  "allowed_users": ["northling"],
+  "allowed_users": [],
   "listen_host": "127.0.0.1",
   "listen_port": 8090,
   "secure_cookie": true,

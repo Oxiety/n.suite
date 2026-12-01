@@ -115,7 +115,7 @@ def build_rule_cmd(action: str, port: str, proto: str, source: str) -> List[str]
 
 def add_rule(action: str, port: str, proto: str, source: str) -> core.Result:
     if action == "deny" and not source and proto in ("any", "tcp") and port.isdigit() and int(port) in ssh_ports():
-        return core.Result(1, "", "Блокировка порта SSH запрещена защитой STK — ты потеряешь доступ к серверу.")
+        return core.Result(1, "", "Блокировка порта SSH запрещена защитой STK — вы потеряете доступ к серверу.")
     r = run(build_rule_cmd(action, port, proto, source), timeout=30)
     core.audit("ufw " + " ".join(build_rule_cmd(action, port, proto, source)[1:]), "ok" if r.ok else r.text)
     return r
@@ -151,7 +151,7 @@ def run_view(term: Term) -> None:
         message(term, "ufw не установлен", [
             "Файрвол ufw не установлен на этом сервере.", "",
             st("Установка (одна команда):", C.text, bold=True), "  sudo apt install ufw", "",
-            "Он ставится выключенным — ничего не заблокируется, пока ты сам не включишь его здесь."], "warn")
+            "Он ставится выключенным — ничего не заблокируется, пока вы сам не включите его здесь."], "warn")
         return
     ssh = ssh_ports()
 
@@ -191,7 +191,7 @@ def run_view(term: Term) -> None:
         if proto is None:
             return None
         if ":" in port and proto == "any":
-            message(term, "Нужен протокол", ["Для диапазона портов укажи TCP или UDP."], "warn")
+            message(term, "Нужен протокол", ["Для диапазона портов укажите TCP или UDP."], "warn")
             return None
         src = prompt_text(term, "Правило файрвола", "Откуда разрешено? IP/сеть (пусто — откуда угодно)", "",
                           validate_source, allow_empty=True,
@@ -211,12 +211,12 @@ def run_view(term: Term) -> None:
 
     def delete(term: Term, row):
         if row["ssh"]:
-            if not confirm(term, [st("Это правило пускает тебя по SSH!", C.bad, bold=True),
-                                  "Если удалить его при включённом файрволе, ты потеряешь доступ к серверу."],
+            if not confirm(term, [st("Это правило пускает вас по SSH!", C.bad, bold=True),
+                                  "Если удалить его при включённом файрволе, вы потеряете доступ к серверу."],
                            "Опасно", danger=True, yes="Всё равно удалить", no="Отмена"):
                 return ("info", "Отменено.")
-            typed = prompt_text(term, "Подтверждение", "Для подтверждения введи слово SSH", "",
-                                lambda v: None if v == "SSH" else "Введи ровно SSH.", allow_empty=True)
+            typed = prompt_text(term, "Подтверждение", "Для подтверждения введите слово SSH", "",
+                                lambda v: None if v == "SSH" else "Введите ровно SSH.", allow_empty=True)
             if typed != "SSH":
                 return ("info", "Отменено.")
         elif not confirm(term, [f"Удалить правило «{row['action'].lower()} {row['to']}» (от: {row['from']})?"],
@@ -240,7 +240,7 @@ def run_view(term: Term) -> None:
         missing = [p for p in ssh if not rule_allows_port(stt["rules"], p)]
         if missing:
             if not confirm(term, [st(f"SSH (порт {', '.join(map(str, missing))}) пока не разрешён в правилах!", C.warn, bold=True),
-                                  "Если включить файрвол сейчас, ты потеряешь доступ к серверу.", "",
+                                  "Если включить файрвол сейчас, вы потеряете доступ к серверу.", "",
                                   "Разрешить SSH и сразу включить файрвол?"],
                            "Защита от блокировки", yes="Да, разрешить SSH и включить", no="Отмена", default_yes=True):
                 return ("info", "Отменено — файрвол не включён.")
@@ -250,7 +250,7 @@ def run_view(term: Term) -> None:
                     message(term, "Не получилось", r.text.splitlines()[:8], "err")
                     return ("err", "SSH не разрешён — файрвол не включён.")
         elif not confirm(term, ["Включить файрвол?", f"SSH-порт {', '.join(map(str, ssh))} разрешён — доступ сохранится.", "",
-                                st("Помни: порты сайтов (80/443 и др.) тоже должны быть разрешены.", C.dim)],
+                                st("Помните: порты сайтов (80/443 и др.) тоже должны быть разрешены.", C.dim)],
                          "Включение", yes="Включить", no="Отмена", default_yes=True):
             return ("info", "Отменено.")
         r = spinner(term, "Включаю…", lambda: set_enabled(True))

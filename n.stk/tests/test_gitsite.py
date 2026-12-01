@@ -63,7 +63,7 @@ class GitSiteTests(unittest.TestCase):
     def test_repo_validation(self):
         os.environ.pop("STK_ALLOW_LOCAL_REPO")
         try:
-            self.assertEqual(G.normalize_repo("Oxiety/northling")[0], "https://github.com/Oxiety/northling.git")
+            self.assertEqual(G.normalize_repo("owner/site")[0], "https://github.com/owner/site.git")
             self.assertEqual(G.normalize_repo("https://github.com/a/b")[0], "https://github.com/a/b.git")
             for bad in ("", "-oops", "ext::sh -c id", "file:///etc", "/etc/passwd", "a b/c", "https://user:pw@github.com/a/b", "a/../b", "https://x/a b"):
                 self.assertIsNone(G.normalize_repo(bad)[0], bad)
@@ -72,8 +72,7 @@ class GitSiteTests(unittest.TestCase):
         self.assertIsNone(G.check_branch("main")); self.assertIsNone(G.check_branch("feature/x"))
         for bad in ("", "-x", "a..b", "a b", "x;y"):
             self.assertTrue(G.check_branch(bad), bad)
-        self.assertEqual(G.PRESETS["northling"]["repo"], "Oxiety/northling")
-        self.assertEqual(G.PRESETS["northling"]["domains"], ["northling.space"])
+        self.assertEqual(G.PRESETS, {})
 
     def test_create_site_deploys_copy_without_git_files(self):
         self.site()

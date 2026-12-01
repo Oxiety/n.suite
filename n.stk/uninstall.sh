@@ -4,7 +4,7 @@
 #   sudo bash uninstall.sh --purge  — убрать и настройки/скрипты (/etc/n-vps-stk, /var/lib/n-vps-stk)
 # НЕ трогает: сайты и конфиги nginx, VPS STK 1, резервные копии, журналы.
 set -Eeuo pipefail
-[[ $EUID -eq 0 ]] || { echo "Запусти через sudo: sudo bash uninstall.sh" >&2; exit 1; }
+[[ $EUID -eq 0 ]] || { echo "Запустите через sudo: sudo bash uninstall.sh" >&2; exit 1; }
 for name in stk dummy-nginx; do
   if [[ -f /usr/local/bin/$name ]] && grep -q "n-vps-stk launcher" /usr/local/bin/$name; then rm -f "/usr/local/bin/$name"; fi
 done

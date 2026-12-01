@@ -17,7 +17,7 @@ TEMPLATE = """#!/usr/bin/env bash
 set -Eeuo pipefail
 
 echo "Привет из скрипта {name}!"
-# Пиши свои команды ниже. Скрипт запускается от root.
+# Пишите свои команды ниже. Скрипт запускается от root.
 """
 
 
@@ -80,7 +80,7 @@ def run_view(term: Term) -> None:
         if not confirm(term, [f"Запустить скрипт «{row['name']}» от root?", st(row["desc"], C.dim)], "Запуск", yes="Запустить", no="Отмена", default_yes=True):
             return ("info", "Отменено.")
         with term.suspended(wait=True):
-            print(st(f"▶ {row['name']}\n", C.acc, bold=True))
+            print(st(f"▸ {row['name']}\n", C.acc, bold=True))
             t0 = time.time()
             try:
                 rc = subprocess.call(["bash", row["path"]])
@@ -104,5 +104,5 @@ def run_view(term: Term) -> None:
     acts = [Act("n", "Новый", new, needs_row=False), Act("r", "Запустить", run_it), Act("e", "Править", edit),
             Act("v", "Смотреть", view, hint=False), Act("d", "Удалить", delete)]
     list_view(term, "Мои скрипты", cols, listing, acts, on_enter=run_it, sel_hint="запустить",
-              empty="Скриптов пока нет. Нажми N — создам заготовку и открою редактор.",
+              empty="Скриптов пока нет. Нажмите N — создам заготовку и открою редактор.",
               card=lambda r: (r["name"], r["desc"] or "—", C.acc))

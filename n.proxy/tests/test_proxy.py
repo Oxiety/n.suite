@@ -45,6 +45,10 @@ class ProxyTests(unittest.TestCase):
         with self.assertRaises(ProxyError):
             ProxyConfig(True, "localhost", 8080, "u", "").validate()
 
+    def test_string_false_does_not_enable(self):
+        self.assertFalse(ProxyConfig.from_dict({"enabled": "false", "host": "h", "port": 1}).enabled)
+        self.assertTrue(ProxyConfig.from_dict({"enabled": "true", "host": "h", "port": 1}).enabled)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

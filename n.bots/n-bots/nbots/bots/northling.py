@@ -1,4 +1,4 @@
-"""Бот northling.space — ежедневная тулза вместо админки: залить арт, фотку или музыку в пару нажатий.
+"""Бот «Сайт» (внутренний id «northling») — загрузка артов, фото и музыки на сайт в пару нажатий, без админки.
 
 Что умеет менять: data/arts.json, data/photos.json, data/music.json и картинки в img/uploads/.
 Тексты сайта (data/site.json и остальные) бот НЕ трогает — это сделано намеренно, список путей зашит ниже.
@@ -18,6 +18,7 @@ import urllib.parse
 import urllib.request
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from .. import core, deps
 from ..bot import Bot
 from ..tg import TgError, TgNetError, esc, kb
 
@@ -25,7 +26,7 @@ GH = os.environ.get("NBOTS_GITHUB_API", "https://api.github.com")
 MEDIA_DIR = "img/uploads"
 WRITABLE_JSON = {"arts": "data/arts.json", "photos": "data/photos.json", "music": "data/music.json"}   # только эти
 IMG_EXT = {"jpg", "jpeg", "png", "gif", "webp", "avif", "bmp"}
-KIND = {"arts": ("🎨", "арт", "Арт"), "photos": ("📷", "фотка", "Фотка")}
+KIND = {"arts": ("", "арт", "Арт"), "photos": ("", "фотка", "Фотка")}
 FIELDS = [("title", "Название"), ("alt", "Описание"), ("date", "Дата"), ("location", "Место"), ("caption", "Подпись")]
 PAGE = 6
 MAX_SIDE = 2400        # как в админке: большие картинки ужимаются (нужен Pillow, без него заливаем как есть)
@@ -105,21 +106,24 @@ def media_of(msg: Dict[str, Any]) -> Optional[Dict[str, Any]]:
 
 class Northling(Bot):
     id = "northling"
-    title = "northling.space"
+    title = "Сайт"
     COMMANDS = [("menu", "показать кнопки"), ("art", "залить арт"), ("photo", "залить фотку"),
                 ("music", "добавить музыку"), ("edit", "править описания и даты"), ("id", "мой Telegram ID")]
-    MENU = [["🎨 Арт", "📷 Фотка", "🎵 Музыка"], ["✏️ Править", "⚙️ Статус"]]
-    BUTTONS = {"🎨 Арт": "cmd_art", "📷 Фотка": "cmd_photo", "🎵 Музыка": "cmd_music",
-               "✏️ Править": "cmd_edit", "⚙️ Статус": "cmd_status"}
-    PLACEHOLDER = "Или сразу кидай картинку…"
+    MENU = [["Арт", "Фотка", "Музыка"], ["Править", "Статус"]]
+    BUTTONS = {"Арт": "cmd_art", "Фотка": "cmd_photo", "Музыка": "cmd_music",
+               "Править": "cmd_edit", "Статус": "cmd_status"}
+    PLACEHOLDER = "Или сразу отправьте картинку"
     WELCOME = ("Заливаю на сайт арты, фотки и музыку — без админки.\n"
-               "Жми кнопку или просто кинь картинку 👇\n"
+               "Нажмите кнопку или просто отправьте картинку.\n"
                "<i>Тексты и заголовки сайта отсюда не меняются.</i>")
 
     # — настройки —
+    def site_link(self, kind: str) -> str:
+        return f": {esc(self.site)}/{kind}" if self.site else ""
+
     @property
     def repo(self) -> str:
-        return str(self.cfg.opt("repo", "Oxiety/northling"))
+        return str(self.cfg.opt("repo", ""))
 
     @property
     def branch(self) -> str:
@@ -127,7 +131,7 @@ class Northling(Bot):
 
     @property
     def site(self) -> str:
-        return str(self.cfg.opt("site_url", "https://northling.space")).rstrip("/")
+        return str(self.cfg.opt("site_url", "")).rstrip("/")
 
     @property
     def new_first(self) -> bool:
@@ -136,12 +140,14 @@ class Northling(Bot):
     def today(self) -> dt.date:
         try:
             from zoneinfo import ZoneInfo
-            return dt.datetime.now(ZoneInfo(str(self.cfg.opt("tz", "Europe/Vilnius")))).date()
+            return dt.datetime.now(ZoneInfo(str(self.cfg.opt("tz", core.system_tz_name())))).date()
         except Exception:  # noqa: BLE001
             return dt.date.today()
 
     # — GitHub —
     def gh(self, method: str, path: str, body: Optional[Dict[str, Any]] = None, raw: bool = False) -> Any:
+        if not path.startswith("/user") and not self.repo:
+            raise GhError(0, "не указан репозиторий сайта. Задайте его: sudo nbots, затем бот «Сайт», кнопка C (настроить)")
         url = GH + path if path.startswith("/user") else f"{GH}/repos/{self.repo}/{path.lstrip('/')}"
         req = urllib.request.Request(url, data=json.dumps(body).encode() if body is not None else None, method=method, headers={
             "Authorization": "Bearer " + str(self.cfg.opt("github_token", "")),
@@ -221,35 +227,35 @@ class Northling(Bot):
         chat, user = msg["chat"]["id"], msg["from"]["id"]
         ic, word, _ = KIND[kind]
         self.prompt(chat, user, {"flow": "draft", "kind": kind, "f": {}}, "img",
-                    f"{ic} <b>Новый{'ая' if kind == 'photos' else ''} {word}</b>\nПришли картинку.\n"
-                    f"<i>Лучше «как файл» (скрепка → Файл) — тогда без сжатия.</i>")
+                    f"<b>Новый{'ая' if kind == 'photos' else ''} {word}</b>\nОтправьте картинку.\n"
+                    f"<i>Лучше отправлять «как файл» (скрепка → Файл): так картинка не сжимается.</i>")
 
     def prompt(self, chat: int, user: int, st: Dict[str, Any], step: str, text: str,
                rows: Optional[List[List[Tuple[str, str]]]] = None) -> None:
         st["step"] = step
         self.state[user] = st
-        self.say(chat, text, kb((rows or []) + [[("✖️ Отмена", "x:cancel")]]))
+        self.say(chat, text, kb((rows or []) + [[("✗ Отмена", "x:cancel")]]))
 
     # — входящие сообщения —
     def on_message(self, msg: Dict[str, Any]) -> None:
         chat, user = msg["chat"]["id"], msg["from"]["id"]
         m = media_of(msg)
         if not m:
-            self.home(chat, "Жми кнопку внизу или кинь картинку 👇")
+            self.home(chat, "Нажмите кнопку внизу или отправьте картинку.")
             return
         if not self.check_media(chat, m):
             return
         st = {"flow": "draft", "kind": None, "f": {}, "file": m}
-        self.prompt(chat, user, st, "kind", "Куда кладём?",
-                    [[("🎨 Арт", "nk:arts"), ("📷 Фотка", "nk:photos")], [("🎵 Обложка альбома", "nk:cover")]])
+        self.prompt(chat, user, st, "kind", "Куда добавить?",
+                    [[("Арт", "nk:arts"), ("Фотка", "nk:photos")], [("Обложка альбома", "nk:cover")]])
 
     def check_media(self, chat: int, m: Dict[str, Any]) -> bool:
         if m["ext"] not in IMG_EXT:
-            self.say(chat, "❌ Это не картинка, которую покажет браузер. Нужны JPG, PNG, WEBP или GIF.\n"
-                           "<i>HEIC с айфона сначала переведи в JPG.</i>")
+            self.say(chat, "[x] Это не картинка, которую покажет браузер. Нужны JPG, PNG, WEBP или GIF.\n"
+                           "<i>Файл HEIC сначала переведите в JPG.</i>")
             return False
         if m.get("size", 0) > 20 * 1024 * 1024:
-            self.say(chat, "❌ Больше 20 МБ — Telegram такое ботам не отдаёт.")
+            self.say(chat, "[x] Файл больше 20 МБ: Telegram не позволяет ботам скачивать такие файлы.")
             return False
         return True
 
@@ -264,7 +270,7 @@ class Northling(Bot):
                     st["file"] = m
                     self.ask_field(chat, user, st, "title")
                 elif not m:
-                    self.say(chat, "Жду картинку 🖼 (или /cancel).")
+                    self.say(chat, "Жду картинку (или /cancel для отмены).")
                 return
             if step and step.startswith("f:") and text:
                 self.set_field(chat, user, st, step[2:], text)
@@ -275,7 +281,7 @@ class Northling(Bot):
         elif flow == "music":
             self.music_input(chat, user, st, text, m)
             return
-        self.say(chat, "Сейчас жду нажатие кнопки под сообщением выше 👆 (или /cancel).")
+        self.say(chat, "Сейчас жду нажатия кнопки под сообщением выше (или /cancel для отмены).")
 
     # — черновик арта / фотки —
     def ask_field(self, chat: int, user: int, st: Dict[str, Any], field: str) -> None:
@@ -284,9 +290,9 @@ class Northling(Bot):
         hint = ""
         if field == "date":
             hint = "\n<i>28.11, 28.11.2026, «сегодня», «вчера»</i>"
-            extra.append([("📅 Сегодня", "dr:today")])
-        extra.append([("⏭ Пропустить", "dr:skip")])
-        self.prompt(chat, user, st, "f:" + field, f"✍️ <b>{label}</b>{hint}", extra)
+            extra.append([("Сегодня", "dr:today")])
+        extra.append([("Пропустить", "dr:skip")])
+        self.prompt(chat, user, st, "f:" + field, f"<b>{label}</b>{hint}", extra)
 
     FLOW = ["title", "alt", "date"]
 
@@ -294,7 +300,7 @@ class Northling(Bot):
         if field == "date":
             d = parse_date(text, self.today())
             if not d:
-                self.say(chat, "Не понял дату 🤔 Пример: <code>28.11.2026</code>")
+                self.say(chat, "Не удалось разобрать дату. Пример: <code>28.11.2026</code>")
                 return
             text = d
         if text != "-":
@@ -313,7 +319,7 @@ class Northling(Bot):
             self.draft_card(chat, user, st)
 
     def card_text(self, kind: str, f: Dict[str, str], head: str) -> str:
-        lines = [f"{KIND[kind][0]} <b>{head}</b>"]
+        lines = [f"<b>{head}</b>"]
         for k, label in FIELDS:
             lines.append(f"{label}: " + (esc(f[k]) if f.get(k) else "<i>—</i>"))
         return "\n".join(lines)
@@ -321,16 +327,16 @@ class Northling(Bot):
     def draft_card(self, chat: int, user: int, st: Dict[str, Any]) -> None:
         st["step"] = "preview"
         self.state[user] = st
-        rows = [[("✅ Залить на сайт", "dr:ok")],
-                [(f"✏️ {label}", "dr:f:" + k) for k, label in FIELDS[:3]],
-                [(f"✏️ {label}", "dr:f:" + k) for k, label in FIELDS[3:]],
-                [("✖️ Отмена", "x:cancel")]]
-        self.say(chat, self.card_text(st["kind"], st["f"], "Проверь и заливай") +
-                 f"\n\n📄 Файл: <code>.{esc(st['file']['ext'])}</code>", kb(rows))
+        rows = [[("Залить на сайт", "dr:ok")],
+                [(f"{label}", "dr:f:" + k) for k, label in FIELDS[:3]],
+                [(f"{label}", "dr:f:" + k) for k, label in FIELDS[3:]],
+                [("✗ Отмена", "x:cancel")]]
+        self.say(chat, self.card_text(st["kind"], st["f"], "Проверьте и загрузите") +
+                 f"\n\nФайл: <code>.{esc(st['file']['ext'])}</code>", kb(rows))
 
     def publish_draft(self, chat: int, user: int, st: Dict[str, Any]) -> None:
         kind, f = st["kind"], dict(st["f"])
-        self.say(chat, "⏳ Заливаю…")
+        self.say(chat, "Загружаю на сайт, подождите.")
         try:
             data = shrink(self.tg_file(st["file"]["id"]), st["file"]["ext"])
             name = media_name(st["file"]["ext"])
@@ -347,26 +353,26 @@ class Northling(Bot):
                 return cur
             c = self.commit(f"{kind}: добавлено «{item['title']}» (n.bots)", {f"{MEDIA_DIR}/{name}": data}, {kind: add})
         except GhError as e:
-            self.say(chat, f"❌ {esc(e)}")
+            self.say(chat, f"[x] {esc(e)}")
             return
         except (TgError, TgNetError) as e:
-            self.say(chat, f"❌ Telegram: {esc(e)}")
+            self.say(chat, f"[x] Telegram: {esc(e)}")
             return
         self.state.pop(user, None)
-        self.home(chat, f"✅ <b>Залито!</b> {esc(item['title'])}\n"
-                        f"Сайт соберётся минуты за две: {esc(self.site)}/{kind}\n"
+        self.home(chat, f"[ok] <b>Загружено.</b> {esc(item['title'])}\n"
+                        f"Сайт обновится примерно через две минуты{self.site_link(kind)}.\n"
                         f"<a href=\"https://github.com/{esc(self.repo)}/commit/{c}\">коммит</a>")
 
     # — правка существующего —
     def cmd_edit(self, msg: Dict[str, Any], args: str) -> None:
-        self.say(msg["chat"]["id"], "✏️ <b>Что правим?</b>",
-                 kb([[("🎨 Арты", "ed:l:arts:0"), ("📷 Фотки", "ed:l:photos:0")]]))
+        self.say(msg["chat"]["id"], "<b>Что правим?</b>",
+                 kb([[("Арты", "ed:l:arts:0"), ("Фотки", "ed:l:photos:0")]]))
 
     def edit_list(self, chat: int, user: int, kind: str, page: int, mid: Optional[int]) -> None:
         try:
             items = self.read_data(kind).get("items", [])
         except GhError as e:
-            self.say(chat, f"❌ {esc(e)}")
+            self.say(chat, f"[x] {esc(e)}")
             return
         order = list(reversed(range(len(items)))) if not self.new_first else list(range(len(items)))   # свежие сверху
         pages = max(1, (len(order) + PAGE - 1) // PAGE)
@@ -379,15 +385,15 @@ class Northling(Bot):
             rows.append([(f"{(it.get('title') or '—')[:34]} · {it.get('date', '')}".strip(" ·"), f"ed:i:{idx}")])
         nav = []
         if page > 0:
-            nav.append(("◀️", f"ed:l:{kind}:{page - 1}"))
+            nav.append(("◂", f"ed:l:{kind}:{page - 1}"))
         nav.append((f"{page + 1}/{pages}", "ed:noop"))
         if page < pages - 1:
-            nav.append(("▶️", f"ed:l:{kind}:{page + 1}"))
+            nav.append(("▸", f"ed:l:{kind}:{page + 1}"))
         rows.append(nav)
-        rows.append([("✖️ Закрыть", "x:cancel")])
-        text = f"{KIND[kind][0]} <b>{'Арты' if kind == 'arts' else 'Фотки'}</b> — выбери, что править"
+        rows.append([("✗ Закрыть", "x:cancel")])
+        text = f"<b>{'Арты' if kind == 'arts' else 'Фотки'}</b> — выберите, что править"
         if not items:
-            text = "Тут пока пусто."
+            text = "Здесь пока пусто."
         if mid:
             try:
                 self.tg.edit_message(chat, mid, text, kb(rows))
@@ -407,17 +413,17 @@ class Northling(Bot):
         try:
             _, it = self.find_item(st)
         except GhError as e:
-            self.say(chat, f"❌ {esc(e)}")
+            self.say(chat, f"[x] {esc(e)}")
             return
         if it is None:
-            self.say(chat, "Этот пункт уже изменён или удалён — открой список заново.")
+            self.say(chat, "Этот пункт уже изменён или удалён — откройте список заново.")
             return
         st["step"] = "card"
         self.state[user] = st
-        rows = [[(f"✏️ {label}", "ed:f:" + k) for k, label in FIELDS[:3]],
-                [(f"✏️ {label}", "ed:f:" + k) for k, label in FIELDS[3:]],
-                [("🗑 Удалить", "ed:del"), ("⬅️ Назад", f"ed:l:{st['kind']}:0")],
-                [("✖️ Закрыть", "x:cancel")]]
+        rows = [[(f"{label}", "ed:f:" + k) for k, label in FIELDS[:3]],
+                [(f"{label}", "ed:f:" + k) for k, label in FIELDS[3:]],
+                [("Удалить", "ed:del"), ("← Назад", f"ed:l:{st['kind']}:0")],
+                [("✗ Закрыть", "x:cancel")]]
         text = self.card_text(st["kind"], it, "Правка") + f"\n\n<code>{esc(st['image'])}</code>"
         if mid:
             try:
@@ -431,7 +437,7 @@ class Northling(Bot):
         if field == "date":
             d = parse_date(text, self.today())
             if not d:
-                self.say(chat, "Не понял дату 🤔 Пример: <code>28.11.2026</code>")
+                self.say(chat, "Не удалось разобрать дату. Пример: <code>28.11.2026</code>")
                 return
             text = d
         image = st["image"]
@@ -444,13 +450,13 @@ class Northling(Bot):
                     else:
                         it[field] = text
                     return cur
-            raise GhError(0, "пункт не найден — наверное, его уже поменяли")
+            raise GhError(0, "пункт не найден: возможно, его уже изменили")
         try:
             self.commit(f"{st['kind']}: правка поля {field} (n.bots)", {}, {st["kind"]: mut})
         except GhError as e:
-            self.say(chat, f"❌ {esc(e)}")
+            self.say(chat, f"[x] {esc(e)}")
             return
-        self.say(chat, "✅ Сохранено")
+        self.say(chat, "[ok] Сохранено.")
         self.edit_card(chat, user, st)
 
     def delete_item(self, chat: int, user: int, st: Dict[str, Any]) -> None:
@@ -466,9 +472,9 @@ class Northling(Bot):
         try:
             self.commit(f"{st['kind']}: удалён пункт (n.bots)", {}, {st["kind"]: mut})
         except GhError as e:
-            self.say(chat, f"❌ {esc(e)}")
+            self.say(chat, f"[x] {esc(e)}")
             return
-        self.say(chat, "🗑 Удалено с сайта. <i>Файл картинки остался в репозитории.</i>")
+        self.say(chat, "Удалено с сайта. <i>Файл картинки остался в репозитории.</i>")
         self.state.pop(user, None)
 
     # — музыка —
@@ -481,14 +487,14 @@ class Northling(Bot):
         try:
             arts = self.read_data("music").get("artists", [])
         except GhError as e:
-            self.say(chat, f"❌ {esc(e)}")
+            self.say(chat, f"[x] {esc(e)}")
             return
         self.state[user] = {"flow": "music", "step": "pick", "names": [a.get("name", "?") for a in arts]}
         if keep:
             self.state[user]["cover_first"] = keep
         rows = [[(a.get("name", "?")[:30], f"ma:{i}") for i, a in list(enumerate(arts))[j:j + 2]] for j in range(0, len(arts), 2)]
-        rows += [[("➕ Новый исполнитель", "mn")], [("✖️ Закрыть", "x:cancel")]]
-        text = "🎵 <b>Музыка</b> — выбери исполнителя"
+        rows += [[("Новый исполнитель", "mn")], [("✗ Закрыть", "x:cancel")]]
+        text = "<b>Музыка</b> — выберите исполнителя"
         if mid:
             try:
                 self.tg.edit_message(chat, mid, text, kb(rows))
@@ -502,7 +508,7 @@ class Northling(Bot):
         try:
             arts = self.read_data("music").get("artists", [])
         except GhError as e:
-            self.say(chat, f"❌ {esc(e)}")
+            self.say(chat, f"[x] {esc(e)}")
             return
         a = next((x for x in arts if x.get("name") == artist), None)
         albums = [al.get("title", "?") for al in (a or {}).get("albums", [])]
@@ -510,8 +516,8 @@ class Northling(Bot):
         if keep:
             self.state[user]["cover_first"] = keep
         rows = [[(al[:30] + f" ({len((a['albums'][i]).get('tracks', []))})", f"mb:{i}")] for i, al in enumerate(albums)]
-        rows += [[("➕ Новый альбом", "mbn")], [("⬅️ Назад", "mback")], [("✖️ Закрыть", "x:cancel")]]
-        text = f"🎵 <b>{esc(artist)}</b> — выбери альбом"
+        rows += [[("Новый альбом", "mbn")], [("← Назад", "mback")], [("✗ Закрыть", "x:cancel")]]
+        text = f"<b>{esc(artist)}</b> — выберите альбом"
         if mid:
             try:
                 self.tg.edit_message(chat, mid, text, kb(rows))
@@ -524,12 +530,12 @@ class Northling(Bot):
         st["step"] = "tracks"
         self.state[user] = st
         n = len(st.get("tracks", []))
-        rows = [[(f"✅ Залить ({n})", "mt:ok")]] if n else []
-        cover = "\n🖼 Обложка альбома: " + ("<b>будет загружена</b>" if st.get("cover") else "<i>не задана — можно прислать картинку</i>")
+        rows = [[(f"Залить ({n})", "mt:ok")]] if n else []
+        cover = "\nОбложка альбома: " + ("<b>будет загружена</b>" if st.get("cover") else "<i>не задана — можно прислать картинку</i>")
         self.prompt(chat, user, st, "tracks",
-                    f"🎵 <b>{esc(st['artist'])} — {esc(st['album'])}</b>{cover}\n\n"
-                    "Кидай треки, по строке:\n<code>Название | https://audio.jukehost.co.uk/…</code>\n"
-                    "Можно сразу списком или просто ссылкой — тогда спрошу название." +
+                    f"<b>{esc(st['artist'])} — {esc(st['album'])}</b>{cover}\n\n"
+                    "Отправьте треки, по одному в строке:\n<code>Название | https://example.com/track.mp3</code>\n"
+                    "Можно списком или просто ссылкой: тогда я спрошу название." +
                     (f"\n\nВ очереди: <b>{n}</b>" if n else ""), rows)
 
     def music_input(self, chat: int, user: int, st: Dict[str, Any], text: str, m: Optional[Dict[str, Any]]) -> None:
@@ -537,10 +543,10 @@ class Northling(Bot):
         if step == "new_artist" and text:
             st["artist"] = text.strip()[:80]
             st["new_artist"] = True
-            self.prompt(chat, user, st, "new_album", f"💿 Название первого альбома для <b>{esc(st['artist'])}</b>:")
+            self.prompt(chat, user, st, "new_album", f"Название первого альбома для <b>{esc(st['artist'])}</b>:")
         elif step == "new_album" and text:
             st["album"], st["tracks"], st["new_album"] = text.strip()[:100], [], True
-            self.prompt(chat, user, st, "album_year", "📅 Год выхода альбома:", [[("⏭ Пропустить", "ms:skip")]])
+            self.prompt(chat, user, st, "album_year", "Год выхода альбома:", [[("Пропустить", "ms:skip")]])
         elif step == "album_year":
             st["year"] = text.strip()[:8] if text and text != "-" else ""
             self.music_tracks_prompt(chat, user, st)
@@ -556,7 +562,7 @@ class Northling(Bot):
                 return
             self.music_parse(chat, user, st, text)
         else:
-            self.say(chat, "Сейчас жду нажатие кнопки под сообщением выше 👆 (или /cancel).")
+            self.say(chat, "Сейчас жду нажатия кнопки под сообщением выше (или /cancel для отмены).")
 
     def music_parse(self, chat: int, user: int, st: Dict[str, Any], text: str) -> None:
         added, bare = 0, []
@@ -572,19 +578,19 @@ class Northling(Bot):
             else:
                 bare.append(url)
         if not added and not bare:
-            self.say(chat, "Не вижу ссылок 🤔 Формат: <code>Название | https://…</code>")
+            self.say(chat, "Ссылки не найдены. Формат: <code>Название | https://example.com/track.mp3</code>")
             return
         st["pending_urls"] = bare
         self.music_next_url(chat, user, st)
 
     def music_next_url(self, chat: int, user: int, st: Dict[str, Any]) -> None:
         if st.get("pending_urls"):
-            self.prompt(chat, user, st, "title_for_url", f"✍️ Как назвать трек?\n<code>{esc(st['pending_urls'][0])}</code>")
+            self.prompt(chat, user, st, "title_for_url", f"Как назвать трек?\n<code>{esc(st['pending_urls'][0])}</code>")
         else:
             self.music_tracks_prompt(chat, user, st)
 
     def publish_music(self, chat: int, user: int, st: Dict[str, Any]) -> None:
-        self.say(chat, "⏳ Заливаю…")
+        self.say(chat, "Загружаю на сайт, подождите.")
         artist, album, tracks = st["artist"], st["album"], list(st.get("tracks", []))
         files: Dict[str, bytes] = {}
         cover_path = ""
@@ -616,14 +622,14 @@ class Northling(Bot):
                 return cur
             c = self.commit(f"music: {artist} — {album}, треков {len(tracks)} (n.bots)", files, {"music": mut})
         except GhError as e:
-            self.say(chat, f"❌ {esc(e)}")
+            self.say(chat, f"[x] {esc(e)}")
             return
         except (TgError, TgNetError) as e:
-            self.say(chat, f"❌ Telegram: {esc(e)}")
+            self.say(chat, f"[x] Telegram: {esc(e)}")
             return
         self.state.pop(user, None)
-        self.home(chat, f"✅ <b>Залито!</b> {esc(artist)} — {esc(album)}: {len(tracks)} тр.\n"
-                        f"Плеер подтянет через пару минут.\n<a href=\"https://github.com/{esc(self.repo)}/commit/{c}\">коммит</a>")
+        self.home(chat, f"[ok] <b>Загружено.</b> {esc(artist)} — {esc(album)}: {len(tracks)} тр.\n"
+                        f"Плеер обновится через пару минут.\n<a href=\"https://github.com/{esc(self.repo)}/commit/{c}\">коммит</a>")
 
     # — статус —
     def cmd_status(self, msg: Dict[str, Any], args: str) -> None:
@@ -636,14 +642,16 @@ class Northling(Bot):
             np_ = len(self.read_data("photos").get("items", []))
             nt = sum(len(al.get("tracks", [])) for a in self.read_data("music").get("artists", []) for al in a.get("albums", []))
         except GhError as e:
-            self.say(chat, f"❌ {esc(e)}")
+            self.say(chat, f"[x] {esc(e)}")
             return
-        self.say(chat, f"⚙️ <b>Статус</b>\nТокен: <b>{esc(me.get('login'))}</b>\n"
+        self.say(chat, f"<b>Статус</b>\nТокен: <b>{esc(me.get('login'))}</b>\n"
                        f"Репозиторий: <code>{esc(self.repo)}</code> · <code>{esc(self.branch)}</code>\n"
-                       f"Запись: {'✅ есть' if can else '❌ НЕТ — проверь права токена'}\n\n"
-                       f"🎨 артов: {na}  📷 фоток: {np_}  🎵 треков: {nt}\n"
-                       f"Новые {'сверху' if self.new_first else 'снизу'} · Pillow: {'есть' if self.has_pillow() else 'нет (картинки без ужатия)'}",
+                       f"Запись: {'[ok] есть' if can else '[x] НЕТ: проверьте права токена'}\n\n"
+                       f"артов: {na}  фоток: {np_}  треков: {nt}\n"
+                       f"Новые {'сверху' if self.new_first else 'снизу'} · Pillow: {'есть' if self.has_pillow() else 'нет, картинки загружаются без сжатия'}",
                  self.menu_markup())
+        if not self.has_pillow():
+            self.say(chat, "<i>" + esc(deps.hint("pillow")) + "</i>")
 
     @staticmethod
     def has_pillow() -> bool:
@@ -662,9 +670,9 @@ class Northling(Bot):
         try:
             self.route_callback(data, chat, user, mid, st)
         except GhError as e:
-            self.say(chat, f"❌ {esc(e)}")
+            self.say(chat, f"[x] {esc(e)}")
         except (TgError, TgNetError) as e:
-            self.say(chat, f"❌ Telegram: {esc(e)}")
+            self.say(chat, f"[x] Telegram: {esc(e)}")
 
     def route_callback(self, data: str, chat: int, user: int, mid: int, st: Optional[Dict[str, Any]]) -> None:
         if data in ("ed:noop",):
@@ -707,15 +715,15 @@ class Northling(Bot):
         elif p[1] == "f" and st and st.get("flow") == "edit" and st.get("image"):
             label = dict(FIELDS)[p[2]]
             hint = "\n<i>28.11, 28.11.2026, «сегодня», «вчера»</i>" if p[2] == "date" else ""
-            self.prompt(chat, user, st, "f:" + p[2], f"✍️ <b>{label}</b> — пришли новое значение{hint}\n<i>«-» — очистить поле</i>")
+            self.prompt(chat, user, st, "f:" + p[2], f"<b>{label}</b>: отправьте новое значение{hint}\n<i>Чтобы очистить поле, отправьте «-».</i>")
         elif p[1] == "del" and st and st.get("image"):
-            self.say(chat, "🗑 Точно убрать с сайта?", kb([[("Да, удалить", "ed:delok"), ("Нет", "ed:i:" + str(st["paths"].index(st["image"]) if st["image"] in st["paths"] else 0))]]))
+            self.say(chat, "Убрать с сайта?", kb([[("Да, удалить", "ed:delok"), ("Нет", "ed:i:" + str(st["paths"].index(st["image"]) if st["image"] in st["paths"] else 0))]]))
         elif p[1] == "delok" and st and st.get("image"):
             self.delete_item(chat, user, st)
 
     def route_music(self, data: str, chat: int, user: int, mid: int, st: Optional[Dict[str, Any]]) -> None:
         if not st or st.get("flow") != "music":
-            self.say(chat, "Сессия устарела — нажми «🎵 Музыка» заново.")
+            self.say(chat, "Сессия устарела. Нажмите «Музыка» заново.")
             return
         cover_first = st.get("cover_first")
         if data.startswith("ma:"):
@@ -725,7 +733,7 @@ class Northling(Bot):
                 self.music_albums(chat, user, names[i], mid)
         elif data == "mn":
             st["step"] = "new_artist"
-            self.prompt(chat, user, st, "new_artist", "🎤 Как зовут исполнителя?")
+            self.prompt(chat, user, st, "new_artist", "Как зовут исполнителя?")
         elif data == "mback":
             self.music_artists(chat, user, mid)
         elif data.startswith("mb:"):
@@ -740,7 +748,7 @@ class Northling(Bot):
             new = {"flow": "music", "artist": st["artist"]}
             if cover_first:
                 new["cover"] = cover_first
-            self.prompt(chat, user, new, "new_album", f"💿 Название нового альбома у <b>{esc(st['artist'])}</b>:")
+            self.prompt(chat, user, new, "new_album", f"Название нового альбома у <b>{esc(st['artist'])}</b>:")
         elif data == "ms:skip" and st.get("step") == "album_year":
             st["year"] = ""
             self.music_tracks_prompt(chat, user, st)
