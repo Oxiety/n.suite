@@ -143,7 +143,7 @@ def ensure_root(argv: List[str]) -> None:
     if is_root() or os.environ.get("STK_NO_SUDO") == "1":
         return
     if not have("sudo"):
-        sys.stderr.write("Нужны права root, а sudo не найден. Запусти от root.\n")
+        sys.stderr.write("Нужны права root, а sudo не найден. Запустите от root.\n")
         sys.exit(1)
     keep = ["TERM", "COLORTERM", "LANG", "LC_ALL", "LC_CTYPE", "EDITOR", "VISUAL", "NO_COLOR",
             "STK_ASCII", "STK_TRUECOLOR", "STK_ROOT", "STK_MODE"]
@@ -202,7 +202,7 @@ def file_lock(name: str, wait: float = 10.0):
         except OSError:
             if time.time() > deadline:
                 fh.close()
-                raise RuntimeError("Другой экземпляр STK сейчас меняет эти настройки. Повтори через минуту.")
+                raise RuntimeError("Другой экземпляр STK сейчас меняет эти настройки. Повторите через минуту.")
             time.sleep(0.2)
     try:
         yield

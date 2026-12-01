@@ -48,8 +48,8 @@ class MobileTests(unittest.TestCase):
         self.assertNotIn("Simple ToolKit", s)
 
     def test_tap_opens_menu_item(self):
-        # баннер(1) + пустая(1) + рамка(1): первый пункт («Что случилось?») на y=6, «Панель» y=7, «Сайты» y=8
-        s, st, raw = drive(["python3", "-B", "-m", "stk"], ["\x1b[<0;10;8M", 1.0], env(), rows=24, cols=44)
+        # баннер(1) + пустая(1) + рамка(1): каждый пункт занимает несколько строк (подпись + пояснение): «Сайты» начинаются с y=11
+        s, st, raw = drive(["python3", "-B", "-m", "stk"], ["\x1b[<0;10;11M", 1.0], env(), rows=24, cols=44)
         self.assertIn("Сайты", s.split("\n")[0])
 
     def test_footer_tap_is_keypress(self):
@@ -111,7 +111,11 @@ class PeopleUiTests(unittest.TestCase):
 
     def test_users_list(self):
         s = self.run_keys(["u"])
-        self.assertIn("Пользователи и группы", s); self.assertIn("anna", s); self.assertIn("sudo", s)
+        self.assertIn("Пользователи и группы", s)                       # сначала меню: пользователи / группы
+        s = self.run_keys(["u", "u"])
+        self.assertIn("anna", s); self.assertIn("sudo", s)
+        s = self.run_keys(["u", "g"])
+        self.assertIn("anna (основная)", s)                                         # экран групп
 
     def test_ssh_wizard_explains_state_in_words(self):
         s = self.run_keys(["k"])

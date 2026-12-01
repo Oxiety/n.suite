@@ -15,14 +15,14 @@ say()  { printf '%s\n' "${c_ok}▸${c_off} $*"; }
 warn() { printf '%s\n' "${c_err}!${c_off} $*" >&2; }
 die()  { warn "$*"; exit 1; }
 
-[[ $EUID -eq 0 ]] || die "Запусти установщик через sudo:  sudo bash install.sh"
+[[ $EUID -eq 0 ]] || die "Запустите установщик через sudo:  sudo bash install.sh"
 
 echo
 echo "  n. VPS STK 2 — установка (версия $VERSION)"
 echo
 
 # ── проверки окружения ──
-command -v python3 >/dev/null || die "Не найден python3. Установи: sudo apt install python3"
+command -v python3 >/dev/null || die "Не найден python3. Установите: sudo apt install python3"
 python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3,10) else 1)' || die "Нужен Python 3.10 или новее (в Ubuntu 22.04+ он есть)."
 if [[ -r /etc/os-release ]]; then . /etc/os-release; say "Система: ${PRETTY_NAME:-unknown}"; [[ "${ID:-}" == "ubuntu" ]] || warn "Это не Ubuntu — должно работать, но проверялось на Ubuntu 22.04/24.04."; fi
 command -v systemctl >/dev/null || warn "systemctl не найден — разделы про службы работать не будут."
@@ -101,26 +101,17 @@ cfg = {k: v for k, v in core.DEFAULT_CONFIG.items()}
 open("/etc/n-vps-stk/config.json", "w", encoding="utf-8").write(json.dumps(cfg, ensure_ascii=False, indent=2) + "\n")
 PY
   chmod 644 /etc/n-vps-stk/config.json
-  say "Создан конфиг /etc/n-vps-stk/config.json (значения под твой VPS: Управдом, пути, проверки)"
+  say "Создан конфиг /etc/n-vps-stk/config.json (службы, пути, проверки)"
 else
   say "Конфиг /etc/n-vps-stk/config.json уже есть — настройки сохранены"
 fi
 
-# ── миграция: Управдом больше не часть STK 2 (убираем из конфига, если остался от версии 2.0.0) ──
+# ── миграция: дополняем конфиг недостающими разделами ──
 PYTHONPATH="$BASE/current" python3 -B - <<'PY'
 import json
 p = "/etc/n-vps-stk/config.json"
 cfg = json.load(open(p, encoding="utf-8"))
 changed = False
-if "upravdom" in cfg.get("services", []):
-    cfg["services"].remove("upravdom"); changed = True
-for key in ("backup_profiles", "app_updaters"):
-    if "upravdom" in cfg.get(key, {}):
-        del cfg[key]["upravdom"]; changed = True
-hc = cfg.get("health_checks", [])
-keep = [h for h in hc if "правдом" not in h.get("name", "")]
-if len(keep) != len(hc):
-    cfg["health_checks"] = keep; changed = True
 if not cfg.get("backup_profiles"):
     from stk import core
     cfg["backup_profiles"] = core.DEFAULT_CONFIG["backup_profiles"]; changed = True
@@ -142,5 +133,5 @@ say "Готово! n. VPS STK 2 установлен."
 echo "   ${c_dim}Меню:${c_off}          stk"
 echo "   ${c_dim}Сайты (как IIS):${c_off} dummy-nginx"
 echo "   ${c_dim}Справка:${c_off}       stk help"
-echo "   ${c_dim}С телефона:${c_off}    открой stk в Termius — вид подстроится сам (или в меню: «Вид»)"
+echo "   ${c_dim}С телефона:${c_off}    откройте stk в Termius — вид подстроится сам (или в меню: «Вид»)"
 echo

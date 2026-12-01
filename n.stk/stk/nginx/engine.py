@@ -99,7 +99,7 @@ def validate_path(text: str) -> Optional[str]:
     if not SAFE_PATH_RE.match(text) or ".." in text.split("/"):
         return "Нужен абсолютный путь без пробелов и спецсимволов (разрешены буквы, цифры, . _ - / + = : , @ %)."
     if text.rstrip("/") in FORBIDDEN_ROOTS or text == "/":
-        return "Этот каталог системный — выбери отдельную папку, например /var/www/мой-сайт."
+        return "Этот каталог системный — выберите отдельную папку, например /var/www/мой-сайт."
     return None
 
 
@@ -654,7 +654,7 @@ def set_enabled(name: str, on: bool) -> Outcome:
             return Outcome(False, "Сайт не найден.")
         if s.enabled_kind == "file":
             return Outcome(False, "Файл лежит прямо в sites-enabled, а не ссылкой — STK не управляет его запуском. "
-                                  "Перенеси его в sites-available и создай ссылку.")
+                                  "Перенесите его в sites-available и создайте ссылку.")
         if on == s.enabled:
             return Outcome(True, "Уже в нужном состоянии.")
         if on:
@@ -716,7 +716,7 @@ def delete_site(name: str) -> Outcome:
         if not s:
             return Outcome(False, "Сайт не найден.")
         if s.enabled_kind == "file":
-            return Outcome(False, "Файл лежит прямо в sites-enabled — удали его вручную.")
+            return Outcome(False, "Файл лежит прямо в sites-enabled — удалите его вручную.")
         was = s.enabled
         bk = backup_file(s.file, s.name)
         _disable_link(s.file)
@@ -814,7 +814,7 @@ h1{{font-size:2.2rem;margin:.2em 0;background:linear-gradient(90deg,#b7a8ff,#608
 p{{color:#797ea8}}code{{background:#1b1740;padding:2px 8px;border-radius:6px}}
 </style></head><body><main>
 <h1>Сайт «{name}» запущен</h1>
-<p>Положи свои файлы в папку этого сайта — и эта заглушка исчезнет.</p>
+<p>Положите свои файлы в папку этого сайта — и эта заглушка исчезнет.</p>
 <p>Создано с помощью <code>dummy-nginx</code> · n. VPS STK 2</p>
 </main></body></html>
 """

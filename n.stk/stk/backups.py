@@ -149,7 +149,7 @@ def run_view(term: Term) -> None:
     def new(term: Term, row):
         pr = profiles()
         if not pr:
-            return ("warn", "Нет профилей резервного копирования. Добавь: клавиша A.")
+            return ("warn", "Нет профилей резервного копирования. Добавьте: клавиша A.")
         items = [(k, v.get("title", k), ", ".join(v["paths"])) for k, v in pr.items()]
         key = menu(term, "Для чего делаем копию?", items, width=100, keys=False) if len(items) > 1 else items[0][0]
         if key is None:
@@ -178,7 +178,7 @@ def run_view(term: Term) -> None:
         ok, msg = spinner(term, "Распаковываю…", lambda: extract_staging(row["path"]))
         if ok:
             message(term, "Готово", ["Содержимое распаковано сюда:", "", st(msg, C.acc, bold=True), "",
-                                     "Проверь файлы и скопируй нужное на место вручную."], "ok")
+                                     "Проверьте файлы и скопируйте нужное на место вручную."], "ok")
             return ("ok", "Распаковано.")
         return ("err", msg[:100])
 
@@ -234,4 +234,4 @@ def run_view(term: Term) -> None:
                 f"{core.human_size(r['size'])}" + (" · sha256 ✓" if r["has_sha"] else ""), C.acc)
 
     list_view(term, "Резервные копии", cols, load, acts, on_enter=ver, sel_hint="проверить",
-              empty="Копий пока нет. Нажми N, чтобы создать первую.", card=card)
+              empty="Копий пока нет. Нажмите N, чтобы создать первую.", card=card)

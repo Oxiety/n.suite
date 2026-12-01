@@ -179,8 +179,8 @@ class DetectAndConfigTests(Env):
 
     def test_shared_config_roundtrip_and_garbage(self):
         self.assertEqual(suite.config(), {})
-        suite.save_config({"domain": "northling.space", "admin": "northling"})
-        self.assertEqual(suite.config()["domain"], "northling.space")
+        suite.save_config({"domain": "example.com", "admin": "admin"})
+        self.assertEqual(suite.config()["domain"], "example.com")
         with open(suite.config_path(), "w") as f:
             f.write("{не json")
         self.assertEqual(suite.config(), {})

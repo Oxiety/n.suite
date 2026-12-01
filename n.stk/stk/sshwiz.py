@@ -1,7 +1,7 @@
 """SSH-доступ без боли: ключ вместо пароля, правильные права на .ssh, отключение входа по паролю (с защитой от самоблокировки).
 
 Аналогия: пароль — это замок, который можно подобрать; SSH-ключ — личная карточка-пропуск. Публичная половина («замок»)
-лежит на сервере, приватная («карточка») — только у тебя. Логика (разбор sshd_config, проверки, откат) покрыта тестами.
+лежит на сервере, приватная («карточка») — только у вас. Логика (разбор sshd_config, проверки, откат) покрыта тестами.
 """
 from __future__ import annotations
 
@@ -89,7 +89,7 @@ def check_ssh(user: str) -> List[Problem]:
     except OSError:
         out.append(Problem(home, "домашней папки нет", ""))
         return out
-    for path, want, what in ((ssh, 0o700, "папка .ssh должна быть только твоя (700)"), (ak, 0o600, "файл authorized_keys должен быть только твой (600)")):
+    for path, want, what in ((ssh, 0o700, "папка .ssh должна быть только ваша (700)"), (ak, 0o600, "файл authorized_keys должен быть только ваш (600)")):
         try:
             s = os.stat(path)
         except OSError:
@@ -123,16 +123,16 @@ def fix_ssh(user: str) -> List[str]:
 # ───────────────────────── вход по паролю: выключить / включить ─────────────────────────
 
 def lockout_risks(user: Optional[str] = None) -> List[str]:
-    """Причины, по которым отключать пароль НЕЛЬЗЯ: после этого ты бы не смог войти."""
+    """Причины, по которым отключать пароль НЕЛЬЗЯ: после этого вы бы не смог войти."""
     user = user or people.invoker()
     a = people.find(user)
     risks: List[str] = []
     if effective()["pubkeyauthentication"].lower() == "no":
         risks.append("Вход по ключам в настройках sshd выключен.")
     if not a:
-        risks.append(f"Не нашёл пользователя «{user}», под которым ты зашёл.")
+        risks.append(f"Не нашёл пользователя «{user}», под которым вы зашёл.")
     elif not a.keys:
-        risks.append(f"У «{user}» (это ты) нет ни одного SSH-ключа. Без него после отключения пароля ты не войдёшь.")
+        risks.append(f"У «{user}» (это вы) нет ни одного SSH-ключа. Без него после отключения пароля вы не войдёте.")
     else:
         bad = [p for p in check_ssh(user) if p.fix]
         if bad:
@@ -215,13 +215,13 @@ HOWTO = [
     "",
     "  Windows / Mac / Linux, в терминале:",
     "      ssh-keygen -t ed25519",
-    "  (на все вопросы жми Enter — или задай пароль на ключ, это надёжнее)",
+    "  (на все вопросы жмите Enter — или задайте пароль на ключ, это надёжнее)",
     "",
     "  Публичный ключ — это файл с .pub:",
     "      Windows:  type %USERPROFILE%\\.ssh\\id_ed25519.pub",
     "      Mac/Linux: cat ~/.ssh/id_ed25519.pub",
     "",
-    "  Скопируй ОДНУ строку, которая начинается с ssh-ed25519 — и вставь на следующем шаге.",
+    "  Скопируйте ОДНУ строку, которая начинается с ssh-ed25519 — и вставьте на следующем шаге.",
     "  Файл БЕЗ .pub — приватный, он никому не нужен и никуда не вставляется.",
     "",
     "  На телефоне (Termius, JuiceSSH): в приложении есть «Создать ключ» — оттуда копируй публичную часть.",
@@ -231,7 +231,7 @@ HOWTO = [
 def _pick_user(term: Term, default: str = "") -> Optional[str]:
     items = [(a.name, a.name, f"ключей: {a.keys}" + ("" if a.can_login else " · без входа")) for a in people.accounts() if a.can_login]
     if not items:
-        message(term, "Нет пользователей", ["Подходящих пользователей нет. Создай в разделе «Пользователи»."], "warn")
+        message(term, "Нет пользователей", ["Подходящих пользователей нет. Создайте в разделе «Пользователи»."], "warn")
         return None
     idx = max(0, next((i for i, it in enumerate(items) if it[0] == default), 0))
     return menu(term, "Для кого ключ", items, selected=idx, width=70)
@@ -239,17 +239,17 @@ def _pick_user(term: Term, default: str = "") -> Optional[str]:
 
 def add_key_flow(term: Term, user: str) -> Any:
     if not core.is_root():
-        message(term, "Нужны права администратора", ["Запусти STK через sudo."], "warn")
+        message(term, "Нужны права администратора", ["Запустите STK через sudo."], "warn")
         return None
     c = menu(term, f"SSH-ключ для «{user}»", [
         ("p", "Вставить ключ с моего компьютера", "я уже сделал ключ, у меня есть строка .pub"),
         ("g", "Создать ключ прямо здесь", "проще всего, но приватный ключ один раз появится на экране"),
-        ("h", "Как сделать ключ (инструкция)", "если не знаешь, что это")], width=90)
+        ("h", "Как сделать ключ (инструкция)", "если не знаете, что это")], width=90)
     if c == "h":
         pager(term, "Как сделать SSH-ключ", HOWTO)
-        return ("info", "Сделаешь ключ — возвращайся и выбери «Вставить».")
+        return ("info", "Сделаете ключ — возвращайся и выберите «Вставить».")
     if c == "p":
-        pub = prompt_text(term, "Публичный ключ", "Вставь строку из файла .pub", validator=lambda v: people.parse_pubkey(v)[1] or None,
+        pub = prompt_text(term, "Публичный ключ", "Вставьте строку из файла .pub", validator=lambda v: people.parse_pubkey(v)[1] or None,
                           hint="Начинается с ssh-ed25519 или ssh-rsa. Одна строка.")
         if not pub:
             return ("info", "Отменено.")
@@ -267,9 +267,9 @@ def add_key_flow(term: Term, user: str) -> Any:
         if not ok:
             message(term, "Не получилось", [msg], "err")
             return ("err", msg)
-        pager(term, "ПРИВАТНЫЙ ключ — скопируй сейчас", ["Сохрани всё ниже (включая строки BEGIN/END) в файл на своём компьютере,", "например id_ed25519, и подключайся этим ключом. Сервер его не хранит.", ""] + priv.splitlines())
+        pager(term, "ПРИВАТНЫЙ ключ — скопируйте сейчас", ["Сохраните всё ниже (включая строки BEGIN/END) в файл на своём компьютере,", "например id_ed25519, и подключайся этим ключом. Сервер его не хранит.", ""] + priv.splitlines())
         fix_ssh(user)
-        return ("ok", f"Ключ создан и добавлен для «{user}». Проверь вход новым окном.")
+        return ("ok", f"Ключ создан и добавлен для «{user}». Проверьте вход новым окном.")
     else:
         return ("info", "Отменено.")
     ok, msg = people.install_key(user, pub)
@@ -277,7 +277,7 @@ def add_key_flow(term: Term, user: str) -> Any:
     if not ok:
         message(term, "Не получилось", [msg], "err")
         return ("err", msg)
-    return ("ok", msg + (" Права .ssh поправил." if fixed else "") + " Проверь вход новым окном, не закрывая это.")
+    return ("ok", msg + (" Права .ssh поправил." if fixed else "") + " Проверьте вход новым окном, не закрывая это.")
 
 
 def check_flow(term: Term, user: str) -> Any:
@@ -319,14 +319,14 @@ def run_wizard(term: Term) -> None:
                 status = (add_key_flow if r == "k" else check_flow)(term, u)
         elif r == "p":
             if not core.is_root():
-                message(term, "Нужны права администратора", ["Запусти STK через sudo."], "warn")
+                message(term, "Нужны права администратора", ["Запустите STK через sudo."], "warn")
                 continue
             if pw:
                 risks = lockout_risks()
                 if risks:
-                    message(term, "Пока нельзя: можно остаться без доступа", risks + ["", "Добавь себе ключ, проверь вход по нему новым окном — и возвращайся."], "warn")
+                    message(term, "Пока нельзя: можно остаться без доступа", risks + ["", "Добавьте себе ключ, проверьте вход по нему новым окном — и возвращайся."], "warn")
                     continue
-                if not confirm(term, ["Сначала убедись, что ты уже зашёл по ключу в ДРУГОМ окне/приложении.", "",
+                if not confirm(term, ["Сначала убедитесь, что вы уже зашёл по ключу в ДРУГОМ окне/приложении.", "",
                                       "Выключу вход по паролю. Ключи продолжат работать.", "Открытое сейчас подключение не оборвётся.", "Вернуть можно в этом же меню."],
                                "Выключить вход по паролю", danger=True, yes="Выключить", no="Отмена"):
                     continue

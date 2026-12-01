@@ -31,17 +31,20 @@ def _pick_repo(term: Term, site_name: str = "", domains: Optional[List[str]] = N
     """→ (repo, branch, name, domains) либо None."""
     preset = None
     items = [(k, f"{v['repo']}  →  {' '.join(v['domains'])}", "готовый вариант") for k, v in G.PRESETS.items()]
-    items.append(("m", "Другой репозиторий…", "ввести адрес вручную"))
-    r = menu(term, "Откуда брать сайт", items, width=90,
-             subtitle=["Репозиторий на GitHub (публичный). Сайт будет копией его файлов."], keys=False)
-    if r is None:
-        return None
+    if items:
+        items.append(("m", "Другой репозиторий", "ввести адрес вручную"))
+        r = menu(term, "Откуда брать сайт", items, width=90,
+                 subtitle=["Репозиторий на GitHub (публичный). Сайт будет копией его файлов."], keys=False)
+        if r is None:
+            return None
+    else:
+        r = "m"
     if r in G.PRESETS:
         preset = G.PRESETS[r]
         repo, branch, name, doms = preset["repo"], preset["branch"], site_name or r, list(preset["domains"])
     else:
         repo = prompt_text(term, "Репозиторий", "Адрес: владелец/репо или https://github.com/…", validator=lambda v: G.normalize_repo(v)[1] or None,
-                           hint="Например: Oxiety/northling")
+                           hint="Например: владелец/репозиторий")
         if not repo:
             return None
         branch, name, doms = "main", site_name, list(domains or [])
@@ -60,11 +63,12 @@ def act_update(term: Term, row: Dict[str, Any]):
     name = s.name
     if not G.get(name):
         pick = None
-        if any(d in ("northling.space", "www.northling.space") for d in s.domains):
-            pre = G.PRESETS["northling"]
-            if confirm(term, [f"У сайта домен {' '.join(s.domains)}.", f"Привязать его к репозиторию {pre['repo']} (ветка {pre['branch']})?"],
-                       "Привязать к GitHub", yes="Привязать", no="Другой…", default_yes=True):
-                pick = (pre["repo"], pre["branch"])
+        for pk, pre in G.PRESETS.items():
+            if set(pre["domains"]) & set(s.domains):
+                if confirm(term, [f"У сайта домен {' '.join(s.domains)}.", f"Привязать его к репозиторию {pre['repo']} (ветка {pre['branch']})?"],
+                           "Привязать к GitHub", yes="Привязать", no="Другой", default_yes=True):
+                    pick = (pre["repo"], pre["branch"])
+                break
         if not pick:
             r = _pick_repo(term, name, s.domains)
             if not r:
@@ -160,7 +164,7 @@ def act_new_from_git(term: Term, row: Optional[Dict[str, Any]]):
     if not name:
         return ("info", "Отменено.")
     ds = prompt_text(term, "Домены", "Домены сайта (через пробел)", " ".join(doms), validator=E.validate_domains, allow_empty=True,
-                     hint="Например: northling.space www.northling.space")
+                     hint="Например: example.com www.example.com")
     if ds is None:
         return ("info", "Отменено.")
     domains = E.parse_domains(ds)

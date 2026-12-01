@@ -413,7 +413,7 @@ class Term:
         self.crumbs: List[str] = []
         self._prev_winch: Any = None
         self._mouse = False
-        self.hit: List[Tuple[int, int, str]] = []   # тап-зоны подсказок в футере
+        self.hit: List[Tuple[int, int, int, str]] = []   # тап-зоны подсказок в футере: (строка, x0, x1, клавиша)
         init_mode()
 
     # — жизненный цикл —
@@ -467,7 +467,7 @@ class Term:
         finally:
             if wait:
                 try:
-                    input("\n" + st("— Нажми Enter, чтобы вернуться в STK —", C.dim) + " ")
+                    input("\n" + st("— Нажмите Enter, чтобы вернуться в STK —", C.dim) + " ")
                 except (EOFError, KeyboardInterrupt):
                     pass
             self.enter()
@@ -581,8 +581,8 @@ class Term:
                     continue
                 if tok.startswith("click:"):
                     _c, cx, cy = tok.split(":")
-                    if int(cy) == self.size()[1]:              # тап по строке подсказок = нажатие клавиши
-                        mapped = next((k for x0, x1, k in self.hit if x0 <= int(cx) - 1 < x1), None)
+                    if any(y == int(cy) for y, _a, _b, _k in self.hit):   # тап по строке подсказок = нажатие клавиши
+                        mapped = next((k for y, x0, x1, k in self.hit if y == int(cy) and x0 <= int(cx) - 1 < x1), None)
                         if mapped is None:
                             continue
                         return mapped
@@ -637,48 +637,67 @@ def frame(term: Term, body: Sequence[str], hints: Optional[Sequence[Tuple[str, s
     gap = max(w - vlen(left) - vlen(right), 1)
     head = clip(left + " " * gap + right, w)
     lines = [head, rule(w)]
-    avail = max(h - 4, 1)
-    b = list(body)[:avail]
-    b += [""] * (avail - len(b))
-    lines.extend(b)
+    # подсказки: все показываются целиком, при нехватке места переносятся на следующую строку; каждая — тап-зона
+    rows_h = pack_hints(hints, w, comp)
     if status:
         kind, text = status
         col, icon = {"ok": (C.ok, G["ok"]), "err": (C.bad, G["bad"]), "warn": (C.warn, G["warn"])}.get(
             kind, (C.dim, G["info"]))
-        lines.append(" " + st(icon, col, bold=True) + " " + st(clip(text, w - 5), col))
+        stl = [" " + st(icon, col, bold=True) + " " + st(x, col) if i == 0 else "   " + st(x, col)
+               for i, x in enumerate(wrap(text, max(w - 5, 10))[:3])]
     else:
+        stl = [""]
+    avail = max(h - 2 - len(stl) - max(len(rows_h), 1), 1)
+    b = list(body)[:avail]
+    b += [""] * (avail - len(b))
+    lines.extend(b)
+    lines.extend(stl)
+    term.hit = []
+    if not rows_h:
         lines.append("")
-    # подсказки: сколько влезает, последняя (Esc) — всегда; каждая подсказка — тап-зона
-    def token(k: str) -> str:
-        return {"Enter": "enter", "Esc": "esc"}.get(k, k.lower() if len(k) == 1 else "")
+    for row in rows_h:
+        parts, x = [], 0
+        for k, lab in row:
+            part = st(f" {k} ", C.black, C.dim) + ((" " + st(lab, C.dim)) if lab else "")
+            parts.append(part)
+            tok = _hint_token(k)
+            if tok:
+                term.hit.append((len(lines) + 1, x, x + vlen(part), tok))
+            x += vlen(part) + 2
+        lines.append("  ".join(parts))
+    return lines
+
+
+def _hint_token(k: str) -> str:
+    return {"Enter": "enter", "Esc": "esc"}.get(k, k.lower() if len(k) == 1 else "")
+
+
+def pack_hints(hints: Optional[Sequence[Tuple[str, str]]], w: int, comp: bool) -> List[List[Tuple[str, str]]]:
     hs = list(hints or [])
     if comp:
-        hs = [hh for hh in hs if token(hh[0])]          # стрелки на телефоне не нужны — есть тапы
-    shown: List[Tuple[str, str]] = []
-    if hs:
-        last = hs[-1]
-        budget = w - (len(last[0]) + 3 + vlen(last[1])) - 3
-        used = 0
-        for k, lab in hs[:-1]:
-            ln = len(k) + 3 + vlen(lab) + 2
-            if used + ln > budget:
-                if comp and used + len(k) + 2 + 2 <= budget:      # нет места на подпись — оставим «кнопку»
-                    shown.append((k, ""))
-                    used += len(k) + 2 + 2
-                    continue
-                break
-            shown.append((k, lab))
-            used += ln
-        shown.append(last)
-    parts, hit, x = [], [], 0
-    for k, lab in shown:
-        part = st(f" {k} ", C.black, C.dim) + ((" " + st(lab, C.dim)) if lab else "")
-        parts.append(part)
-        hit.append((x, x + vlen(part), token(k)))
-        x += vlen(part) + 2
-    term.hit = [(a, b2, t) for a, b2, t in hit if t]
-    lines.append(clip("  ".join(parts), w))
-    return lines
+        hs = [hh for hh in hs if _hint_token(hh[0])]          # стрелки на телефоне не нужны: есть тапы
+    rows: List[List[Tuple[str, str]]] = []
+    cur: List[Tuple[str, str]] = []
+    used = 0
+    for k, lab in hs:
+        ln = len(k) + 2 + (1 + vlen(lab) if lab else 0)
+        if cur and used + 2 + ln > w:
+            rows.append(cur)
+            cur, used = [], 0
+        used += (2 if cur else 0) + ln
+        cur.append((k, lab))
+    if cur:
+        rows.append(cur)
+    return rows[:6]
+
+
+def footer_extra(term: Term, hints: Optional[Sequence[Tuple[str, str]]], status: Optional[Tuple[str, str]] = None) -> int:
+    """Сколько лишних строк подвала (подсказки и статус сверх одной строки): экраны вычитают это из высоты списка."""
+    w = term.size()[0]
+    n = max(len(pack_hints(hints, w, is_compact(w))) - 1, 0)
+    if status:
+        n += max(min(len(wrap(status[1], max(w - 5, 10))), 3) - 1, 0)
+    return n
 
 
 def too_small(term: Term) -> bool:
@@ -691,7 +710,7 @@ def too_small(term: Term) -> bool:
 def draw_too_small(term: Term) -> None:
     w, h = term.size()
     need = "30×10" if is_compact(w) else "60×16"
-    msg = ["Окно слишком маленькое.", f"Нужно минимум {need}, сейчас {w}×{h}.", "Растяни окно или поверни телефон."]
+    msg = ["Окно слишком маленькое.", f"Нужно минимум {need}, сейчас {w}×{h}.", "Растяните окно или поверни телефон."]
     lines = [""] * max((h - 3) // 2, 0) + [pad(st(m, C.warn), w, "c") for m in msg]
     term.render(lines)
 
@@ -720,58 +739,82 @@ def menu(term: Term, title: str, items: Sequence[MenuItem], subtitle: Sequence[s
     """
     idx = min(selected, len(items) - 1) if items else 0
     ws = 0
-    row0, visible = 0, 0
+    row0, visible, rowmap = 0, 0, []
     while True:
         if too_small(term):
             draw_too_small(term)
-            row0, visible = -100, 0
+            row0, visible, rowmap = -100, 0, []
         else:
             w, h = term.size()
             comp = is_compact(w)
             bw = min(width, w - (2 if comp else 4))
             show_desc = bw >= 64
-            lw = 26 if show_desc else max(bw - 12, 8)
+            lw = min(34, max((bw - 10) // 2, 12)) if show_desc else max(bw - 9, 8)
             dw = max(bw - 4 - (5 + lw) - 1, 0)
-            avail = h - 4
+            hints_eff = hints or [("↑↓", "выбор"), ("Enter", "открыть"), ("Esc", "назад")]
+            avail = h - 4 - footer_extra(term, hints_eff, status)
             sub = list(subtitle)
             sub_n = len(sub) + (1 if sub else 0)
             fixed = len(banner) + 1
             max_rows = max(avail - fixed - 2 - sub_n, 3)
-            visible = min(len(items), max_rows)
+
+            def item_lines(i: int) -> List[Tuple[str, str]]:
+                """Строки пункта (подпись, пояснение): весь текст виден целиком, длинное переносится."""
+                _v, lab, dsc = items[i]
+                ll = wrap(lab, lw) or [""]
+                dl = wrap(dsc, dw if show_desc else bw - 9) if dsc else []
+                if show_desc:
+                    n = max(len(ll), len(dl))
+                    return [(ll[k] if k < len(ll) else "", dl[k] if k < len(dl) else "") for k in range(n)]
+                return [(x, "") for x in ll] + [("", x) for x in dl]
+
+            heights = [len(item_lines(i)) for i in range(len(items))]
             if idx < ws:
                 ws = idx
-            if idx >= ws + visible:
-                ws = idx - visible + 1
-            ws = max(0, min(ws, max(len(items) - visible, 0)))
+            while ws < idx and sum(heights[ws:idx + 1]) > max_rows:
+                ws += 1
+            visible, used = 0, 0
+            while ws + visible < len(items) and used + heights[ws + visible] <= max_rows:
+                used += heights[ws + visible]
+                visible += 1
+            visible = max(visible, 1)
             rows: List[str] = []
+            rowmap: List[int] = []
             for i in range(ws, ws + visible):
-                val, label, desc = items[i]
+                val = items[i][0]
                 dis = val in disabled
                 key_s = f"{val}" if len(val) == 1 else " "
-                if i == idx:
-                    ln = (st(f" {G['sel']} ", C.acc, C.selbg) + st(f"{key_s} ", C.acc, C.selbg, bold=True) +
-                          st(pad(label, lw), C.white, C.selbg, bold=True) +
-                          (st(pad(desc, dw), C.text, C.selbg) if show_desc else ""))
-                else:
-                    ln = ("   " + st(f"{key_s} ", C.acc2 if not dis else C.faint, bold=True) +
-                          st(pad(label, lw), C.text if not dis else C.faint) +
-                          (st(pad(desc, dw), C.dim) if show_desc else ""))
-                rows.append(ln)
+                for n, (lab_l, dsc_l) in enumerate(item_lines(i)):
+                    k = key_s if n == 0 else " "
+                    if i == idx:
+                        ln = (st(f" {G['sel']} " if n == 0 else "   ", C.acc, C.selbg) + st(f"{k} ", C.acc, C.selbg, bold=True) +
+                              st(pad(lab_l, lw if show_desc else bw - 9), C.white, C.selbg, bold=True) +
+                              (st(pad(dsc_l, dw), C.text, C.selbg) if show_desc else ""))
+                        if not show_desc and dsc_l:
+                            ln = st("     ", C.acc, C.selbg) + st(pad(dsc_l, bw - 9), C.text, C.selbg)
+                    else:
+                        ln = ("   " + st(f"{k} ", C.acc2 if not dis else C.faint, bold=True) +
+                              st(pad(lab_l, lw if show_desc else bw - 9), C.text if not dis else C.faint) +
+                              (st(pad(dsc_l, dw), C.dim) if show_desc else ""))
+                        if not show_desc and dsc_l:
+                            ln = "     " + st(pad(dsc_l, bw - 9), C.dim)
+                    rows.append(ln)
+                    rowmap.append(i)
             inner = sub + ([""] if sub else []) + rows
             ttl = title if visible >= len(items) else f"{title} {idx + 1}/{len(items)}"
             blk = box(inner, bw, title=ttl)
             pre = 0 if banner else max((avail - len(blk)) // 2, 0)
             body = list(banner) + [""] + center_block(blk, term, top=bool(banner))
             row0 = 2 + fixed + pre + 1 + sub_n          # экранная строка (0-based) первого пункта
-            term.render(frame(term, body, hints or [("↑↓", "выбор"), ("Enter", "открыть"), ("Esc", "назад")], status))
+            term.render(frame(term, body, hints_eff, status))
         k = term.key(timeout=1.0)
         if k is None or k == "resize":
             continue
         if k.startswith("click:"):
             _c, _x, cy = k.split(":")
             r = int(cy) - 1 - row0
-            if 0 <= r < visible:
-                idx = ws + r
+            if 0 <= r < len(rowmap):
+                idx = rowmap[r]
                 if items[idx][0] not in disabled:
                     return items[idx][0]
             continue
@@ -939,7 +982,11 @@ def pager(term: Term, title: str, lines: Sequence[str], extra: Optional[Dict[str
     while True:
         w, h = term.size()
         comp = is_compact(w)
-        avail = max(h - 4, 1)
+        hints_p = [("↑↓", "прокрутка")] if comp else [("↑↓ PgUp PgDn", "прокрутка"), ("g/G", "начало/конец")]
+        for k, (lab, _fn) in (extra or {}).items():
+            hints_p.append((k, lab))
+        hints_p.append(("Esc", "назад"))
+        avail = max(h - 4 - footer_extra(term, hints_p), 1)
         if comp:
             view = [seg for ln in lines for seg in wrap_ansi(ln, max(w - 2, 10))]
         else:
@@ -956,10 +1003,7 @@ def pager(term: Term, title: str, lines: Sequence[str], extra: Optional[Dict[str
             else:
                 body.append(st(str(i + 1).rjust(num_w), C.faint) + " " + st(G["v"], C.faint) + " " + view[i])
         pct = 100 if len(view) <= avail else int((top + avail) / len(view) * 100)
-        hints = [("↑↓", "прокрутка")] if comp else [("↑↓ PgUp PgDn", "прокрутка"), ("g/G", "начало/конец")]
-        for k, (lab, _fn) in (extra or {}).items():
-            hints.append((k, lab))
-        hints.append(("Esc", f"назад · {pct}%"))
+        hints = hints_p[:-1] + [("Esc", f"назад · {pct}%")]
         with term.section(title):
             term.render(frame(term, body, hints))
         k = term.key(timeout=1.0)
@@ -1005,7 +1049,7 @@ def spinner(term: Term, text: str, fn: Callable[[], Any]) -> Any:
         ch = frames[i % len(frames)]
         i += 1
         w, h = term.size()
-        blk = box(["", pad(st(ch, C.acc, bold=True) + "  " + st(text, C.text), 54, "c"), ""], 60, title="Подожди")
+        blk = box(["", pad(st(ch, C.acc, bold=True) + "  " + st(text, C.text), 54, "c"), ""], 60, title="Подождите")
         term.render(frame(term, center_block(blk, term), []))
         t.join(0.09)
     try:
@@ -1057,19 +1101,28 @@ def list_view(term: Term, title: str, columns: Sequence[Col], load: Callable[[],
     status: Optional[Tuple[str, str]] = None
     last = time.time()
     act_map = {a.key.lower(): a for a in actions}
-    hit_row0, hit_h, hit_n = -100, 1, 0
+    hit_row0, hit_map = -100, []
     with term.section(title):
         while True:
             view = [r for r in rows if not flt or flt.lower() in " ".join(_cell(r, c) for c in columns).lower()]
             sel = max(0, min(sel, len(view) - 1)) if view else 0
             if too_small(term):
                 draw_too_small(term)
-                hit_row0, hit_n = -100, 0
+                hit_row0, hit_map = -100, []
             else:
                 w, h = term.size()
                 comp = is_compact(w)
                 use_card = bool(card) and comp
-                hb = h - 4
+                hints = [("↑↓", "выбор")]
+                if on_enter:
+                    hints.append(("Enter", sel_hint or "открыть"))
+                for a in actions:
+                    if a.hint:
+                        hints.append((a.key.upper(), a.label))
+                if not comp:
+                    hints.append(("/", "поиск"))
+                hints.append(("Esc", "назад"))
+                hb = h - 4 - footer_extra(term, hints, status)
                 info_lines = info() if info else []
                 if comp:
                     info_lines = [ln for ln in info_lines if ln.strip()][:1]
@@ -1082,14 +1135,7 @@ def list_view(term: Term, title: str, columns: Sequence[Col], load: Callable[[],
                 body: List[str] = list(info_lines)
                 if flt:
                     body.append(" " + st("фильтр:", C.dim) + " " + st(flt, C.acc, bold=True) + st("  (Esc — сбросить)", C.faint))
-                item_h = 2 if use_card else 1
                 head_n = 0 if use_card else 2
-                avail_rows = max((tbl_h - head_n) // item_h, 1)
-                if sel < off:
-                    off = sel
-                if sel >= off + avail_rows:
-                    off = sel - avail_rows + 1
-                off = max(0, min(off, max(len(view) - avail_rows, 0)))
                 if not use_card:
                     cols = [c for c in columns if c.compact or not comp]
                     usable = w - 4
@@ -1098,6 +1144,39 @@ def list_view(term: Term, title: str, columns: Sequence[Col], load: Callable[[],
                     flex = [c for c in cols if not c.width]
                     flex_w = max((usable - gaps - fixed) // max(len(flex), 1), 4) if flex else 0
                     widths = [c.width or max(flex_w, c.min) for c in cols]
+
+                def row_lines(i: int) -> List[str]:
+                    """Строки записи: текст переносится, ничего не обрезается."""
+                    r = view[i]
+                    is_sel = i == sel
+                    out: List[str] = []
+                    if use_card:
+                        t1, t2, col = card(r)
+                        l1s, l2s = wrap(t1, w - 6) or [""], wrap(t2, w - 6) if t2 else []
+                        for n, t in enumerate(l1s):
+                            mark = (st(G["sel"] + " ", C.acc, C.selbg) if n == 0 else st("  ", None, C.selbg)) if is_sel else "  "
+                            out.append(mark + (st(pad(t, w - 4), col, C.selbg, bold=True) + st("  ", None, C.selbg) if is_sel else st(t, col, bold=True)))
+                        for t in l2s:
+                            out.append((st("  ", None, C.selbg) + st(pad(t, w - 4), C.text, C.selbg) + st("  ", None, C.selbg)) if is_sel
+                                       else "  " + st(t, C.dim))
+                        return out
+                    wr = [wrap(_cell(r, c), widths[ci]) or [""] for ci, c in enumerate(cols)]
+                    for n in range(max(len(x) for x in wr)):
+                        cells = []
+                        for ci, c in enumerate(cols):
+                            txt = pad(wr[ci][n] if n < len(wr[ci]) else "", widths[ci], c.align)
+                            fg = c.color(r) if c.color else C.text
+                            cells.append(st(txt, fg, C.selbg, bold=True) if is_sel else st(txt, fg))
+                        sep = st("  ", None, C.selbg) if is_sel else "  "
+                        line = (st(G["sel"] + " " if n == 0 else "  ", C.acc, C.selbg) if is_sel else "  ") + sep.join(cells)
+                        if is_sel and COLOR:
+                            line += st(" " * max(w - 2 - vlen(line), 0), None, C.selbg)
+                        elif is_sel and n == 0:
+                            line = ">" + line[1:]
+                        out.append(line)
+                    return out
+
+                if not use_card:
                     body.append("  " + "  ".join(st(pad(c.title.upper(), widths[i], c.align), C.dim, bold=True)
                                                   for i, c in enumerate(cols)))
                     body.append(" " + st(G["h"] * (w - 2), C.faint))
@@ -1106,47 +1185,26 @@ def list_view(term: Term, title: str, columns: Sequence[Col], load: Callable[[],
                     for ln in wrap(empty if not flt else "Ничего не найдено по фильтру.", w - 4):
                         body.append("  " + st(ln, C.dim))
                 hit_row0 = 2 + len(body) if view else -100
-                for i in range(off, min(off + avail_rows, len(view))):
-                    r = view[i]
-                    is_sel = i == sel
-                    if use_card:
-                        t1, t2, col = card(r)
-                        mark = st(G["sel"] + " ", C.acc, C.selbg) if is_sel else "  "
-                        if is_sel:
-                            l1 = mark + st(pad(t1, w - 4), col, C.selbg, bold=True) + st("  ", None, C.selbg)
-                            l2 = st("  ", None, C.selbg) + st(pad(t2, w - 4), C.text, C.selbg) + st("  ", None, C.selbg)
-                        else:
-                            l1 = mark + st(clip(t1, w - 4), col, bold=True)
-                            l2 = "  " + st(clip(t2, w - 4), C.dim)
-                        body.append(l1)
-                        body.append(l2)
-                        continue
-                    cells = []
-                    for ci, c in enumerate(cols):
-                        txt = pad(_cell(r, c), widths[ci], c.align)
-                        fg = c.color(r) if c.color else C.text
-                        cells.append(st(txt, fg, C.selbg, bold=True) if is_sel else st(txt, fg))
-                    sep = st("  ", None, C.selbg) if is_sel else "  "
-                    line = (st(G["sel"] + " ", C.acc, C.selbg) if is_sel else "  ") + sep.join(cells)
-                    if is_sel and COLOR:
-                        line += st(" " * max(w - 2 - vlen(line), 0), None, C.selbg)
-                    elif is_sel:
-                        line = ">" + line[1:]
-                    body.append(line)
-                hit_h, hit_n = item_h, max(min(off + avail_rows, len(view)) - off, 0)
+                room = max(tbl_h - head_n, 1)
+                heights = [len(row_lines(i)) for i in range(len(view))]
+                if sel < off:
+                    off = sel
+                while off < sel and sum(heights[off:sel + 1]) > room:
+                    off += 1
+                off = max(0, min(off, max(len(view) - 1, 0)))
+                hit_map = []
+                used = 0
+                for i in range(off, len(view)):
+                    if used + heights[i] > room and used > 0:
+                        break
+                    ls = row_lines(i)
+                    body.extend(ls)
+                    hit_map.extend([i] * len(ls))
+                    used += len(ls)
                 while len(body) < len(info_lines) + flt_n + tbl_h:
                     body.append("")
                 if dlines:
                     body.extend(box(dlines, w - 2, title="Подробности", height=dh))
-                hints = [("↑↓", "выбор")]
-                if on_enter:
-                    hints.append(("Enter", sel_hint or "открыть"))
-                for a in actions:
-                    if a.hint:
-                        hints.append((a.key.upper(), a.label))
-                if not comp:
-                    hints.append(("/", "поиск"))
-                hints.append(("Esc", "назад"))
                 term.render(frame(term, body, hints, status))
             k = term.key(timeout=(refresh if refresh else 1.0))
             if k is None:
@@ -1160,8 +1218,8 @@ def list_view(term: Term, title: str, columns: Sequence[Col], load: Callable[[],
             if k.startswith("click:"):
                 _c, _x, cy = k.split(":")
                 rel = int(cy) - 1 - hit_row0
-                if view and 0 <= rel < hit_n * hit_h:
-                    i = off + rel // hit_h
+                if view and 0 <= rel < len(hit_map):
+                    i = hit_map[rel]
                     if i == sel and on_enter:
                         cur = view[sel]
                         status = _run_action(term, lambda: on_enter(term, cur))
@@ -1207,7 +1265,7 @@ def list_view(term: Term, title: str, columns: Sequence[Col], load: Callable[[],
                     continue
                 cur = view[sel] if view else None
                 if a.needs_row and cur is None:
-                    status = ("warn", "Сначала выбери элемент в списке.")
+                    status = ("warn", "Сначала выберите элемент в списке.")
                     continue
                 res = _run_action(term, lambda: a.fn(term, cur))
                 if res == "quit":

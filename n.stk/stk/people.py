@@ -1,8 +1,9 @@
-"""Пользователи и группы — для людей. Создать пользователя, добавить в группу, выдать SSH-ключ.
+"""Пользователи и группы: создать и удалить пользователя, заблокировать вход, задать пароль, управлять группами, SSH-ключи.
 
 Аналогия: пользователь — жилец, группа — «семья» с общими ключами от комнат, SSH-ключ — личный ключ от входной двери.
 Вся логика (разбор /etc/passwd и /etc/group, проверки, планы команд, установка ключа) не зависит от терминала и покрыта тестами.
-Удалять пользователей STK не умеет сознательно: это необратимо, для этого есть `userdel`.
+Удаление пользователя защищено: нельзя удалить себя, системные учётные записи и последнего администратора;
+домашняя папка перед удалением архивируется в /var/lib/n-vps-stk/removed-users/.
 """
 from __future__ import annotations
 
@@ -10,6 +11,7 @@ import base64
 import os
 import re
 import shutil
+import subprocess
 import time
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
@@ -142,7 +144,7 @@ def parse_pubkey(text: str) -> Tuple[Optional[Tuple[str, str, str]], str]:
         if raw[4:4 + n].decode("ascii") != typ:
             raise ValueError
     except (ValueError, UnicodeDecodeError):
-        return None, "Ключ повреждён: скопировался не целиком. Скопируй всю строку из файла .pub."
+        return None, "Ключ повреждён: скопировался не целиком. Скопируйте всю строку из файла .pub."
     return (typ, blob, comment.replace("\n", " ")[:80]), ""
 
 
@@ -177,7 +179,7 @@ def plan_group(user: str, group: str, add: bool) -> Tuple[Optional[Plan], str]:
     if group not in a.groups:
         return None, f"«{user}» и так не в группе «{group}»."
     if group == "sudo" and user == invoker() and not any("sudo" in x.groups and x.name != user and x.can_login for x in accounts()):
-        return None, "Нельзя убрать у себя sudo, пока нет другого администратора: останешься без управления сервером."
+        return None, "Нельзя убрать у себя sudo, пока нет другого администратора: останетесь без управления сервером."
     if group == next((n for n, (gid, _m) in read_groups().items() if gid == a.gid), ""):
         return None, f"«{group}» — основная группа пользователя, её убрать нельзя."
     return [["gpasswd", "-d", user, group]], ""
@@ -185,6 +187,101 @@ def plan_group(user: str, group: str, add: bool) -> Tuple[Optional[Plan], str]:
 
 def group_warning(group: str) -> str:
     return POWER.get(group, "")
+
+
+REMOVED_DIR = "/var/lib/n-vps-stk/removed-users"
+
+
+def user_processes(name: str) -> int:
+    """Сколько процессов запущено от имени пользователя (0, если узнать нельзя)."""
+    r = run(["pgrep", "-c", "-u", name], timeout=10)
+    return int(r.out.strip()) if r.ok and r.out.strip().isdigit() else 0
+
+
+def other_admins(user: str) -> bool:
+    return any(x.is_sudo and x.name != user and x.can_login and x.uid != 0 for x in accounts())
+
+
+def plan_delete(user: str, remove_home: bool) -> Tuple[Optional[Plan], str]:
+    a = find(user)
+    if not a:
+        return None, f"Пользователя «{user}» нет."
+    if a.uid < 1000:
+        return None, "Это системная учётная запись, её удалять нельзя: сломаются службы сервера."
+    if user == invoker():
+        return None, "Нельзя удалить себя: вы потеряете доступ к серверу."
+    if a.is_sudo and not other_admins(user):
+        return None, "Это последний администратор (sudo). Сначала сделайте администратором другого пользователя."
+    n = user_processes(user)
+    if n:
+        return None, f"У «{user}» запущено процессов: {n}. Завершите их или дождитесь выхода пользователя, затем повторите."
+    if not remove_home:
+        return [["userdel", user]], ""
+    home = a.home.rstrip("/")
+    if not home.startswith("/home/") or home.count("/") < 2:
+        return None, f"Домашняя папка «{a.home}» вне /home: автоматически удалять её небезопасно. Удалите пользователя без папки."
+    dest = f"{REMOVED_DIR}/{user}-{time.strftime('%Y%m%d-%H%M%S')}.tar.gz"
+    return [["mkdir", "-p", "-m", "700", REMOVED_DIR],
+            ["tar", "-czf", dest, "-C", os.path.dirname(home), os.path.basename(home)],
+            ["chmod", "600", dest],
+            ["userdel", "-r", user]], ""
+
+
+def plan_lock(user: str, lock: bool) -> Tuple[Optional[Plan], str]:
+    a = find(user)
+    if not a:
+        return None, f"Пользователя «{user}» нет."
+    if a.uid == 0:
+        return None, "Блокировать root нельзя."
+    if lock and user == invoker():
+        return None, "Нельзя заблокировать себя."
+    if lock and a.pw_state == "locked":
+        return None, "Вход по паролю уже заблокирован."
+    if not lock and a.pw_state != "locked":
+        return None, "Блокировки нет."
+    return [["usermod", "-L" if lock else "-U", user]], ""
+
+
+@dataclass
+class GroupInfo:
+    name: str
+    gid: int
+    members: List[str]
+    primary_of: List[str]
+
+    @property
+    def system(self) -> bool:
+        return self.gid < 1000 or self.name in FORBIDDEN_GROUPS or self.name == "nogroup"
+
+
+def groups_info(include_system: bool = False) -> List[GroupInfo]:
+    prim: Dict[int, List[str]] = {}
+    for a in accounts(True):
+        prim.setdefault(a.gid, []).append(a.name)
+    out = [GroupInfo(n, gid, m, prim.get(gid, [])) for n, (gid, m) in read_groups().items()]
+    if not include_system:
+        out = [g for g in out if not g.system or g.name in USEFUL_GROUPS]
+    return sorted(out, key=lambda g: (g.system, g.name))
+
+
+def plan_group_create(name: str) -> Tuple[Optional[Plan], str]:
+    if not NAME_RE.match(name or ""):
+        return None, "Имя группы: латинские строчные буквы, цифры, «-» и «_», не длиннее 32 знаков, не с цифры."
+    if name in read_groups():
+        return None, "Такая группа уже есть."
+    return [["groupadd", name]], ""
+
+
+def plan_group_delete(name: str) -> Tuple[Optional[Plan], str]:
+    g = read_groups().get(name)
+    if g is None:
+        return None, f"Группы «{name}» нет."
+    gi = next(x for x in groups_info(True) if x.name == name)
+    if gi.system:
+        return None, "Это системная группа, её удалять нельзя."
+    if gi.primary_of:
+        return None, "Это основная группа пользователя (" + ", ".join(gi.primary_of) + "): удалите сначала его."
+    return [["groupdel", name]], ""
 
 
 def execute(plan: Plan, label: str) -> Tuple[bool, str]:
@@ -278,11 +375,11 @@ def _login_text(a: Account) -> str:
 def _need_root(term: Term) -> bool:
     if core.is_root():
         return False
-    message(term, "Нужны права администратора", ["Менять пользователей может только root.", "Запусти STK через sudo."], "warn")
+    message(term, "Нужны права администратора", ["Менять пользователей может только root.", "Запустите STK через sudo."], "warn")
     return True
 
 
-def run_view(term: Term) -> None:
+def users_view(term: Term) -> None:
     def load() -> List[Dict[str, Any]]:
         return [{"id": a.name, "a": a, "name": a.name, "login": _login_text(a),
                  "groups": ", ".join(g for g in a.groups[:5]) + ("…" if len(a.groups) > 5 else ""),
@@ -308,7 +405,7 @@ def run_view(term: Term) -> None:
         if not name:
             return ("info", "Отменено.")
         groups: List[str] = []
-        if confirm(term, [f"Дать «{name}» права администратора (sudo)?", "", group_warning("sudo").capitalize() + ".", "Если сомневаешься — отвечай «Нет»."],
+        if confirm(term, [f"Дать «{name}» права администратора (sudo)?", "", group_warning("sudo").capitalize() + ".", "Если сомневаетесь — отвечайте «Нет»."],
                    "Права администратора", danger=True, yes="Да, sudo", no="Нет"):
             groups.append("sudo")
         plan, err = plan_create(name, groups, existing)
@@ -361,16 +458,178 @@ def run_view(term: Term) -> None:
         ls = key_lines(row["name"]) or ["(ключей нет)"]
         message(term, f"SSH-ключи · {row['name']}", ls, "info")
 
+    def delete_user(term: Term, row) -> Any:
+        if _need_root(term):
+            return None
+        user = row["name"]
+        plan, err = plan_delete(user, False)
+        if not plan:
+            message(term, "Удалить нельзя", [err], "warn")
+            return ("warn", err)
+        a = find(user)
+        choice = menu(term, f"Удалить «{user}»", [
+            ("keep", "Удалить, а папку оставить", f"учётная запись исчезнет, файлы в {a.home} останутся на диске"),
+            ("home", "Удалить вместе с домашней папкой", "папка перед удалением будет заархивирована в " + REMOVED_DIR),
+        ], width=90)
+        if choice is None:
+            return ("info", "Отменено.")
+        plan, err = plan_delete(user, choice == "home")
+        if not plan:
+            message(term, "Удалить нельзя", [err], "warn")
+            return ("warn", err)
+        lines = ["Будет выполнено:", ""] + ["  " + " ".join(c) for c in plan] + ["", "Это необратимо. Введите имя пользователя для подтверждения."]
+        if not confirm(term, lines, "Удаление пользователя", danger=True, yes="Продолжить"):
+            return ("info", "Отменено.")
+        typed = prompt_text(term, "Подтверждение", f"Введите «{user}» ещё раз")
+        if typed != user:
+            return ("info", "Имя не совпало, ничего не удалено.")
+        ok, e = spinner(term, "Удаляю…", lambda: execute(plan, f"пользователь удалён: {user}"))
+        if not ok:
+            message(term, "Не получилось", [e], "err")
+            return ("err", "Не удалось удалить пользователя.")
+        return ("ok", f"«{user}» удалён." + (" Архив папки: " + REMOVED_DIR if choice == "home" else ""))
+
+    def lock_user(term: Term, row) -> Any:
+        if _need_root(term):
+            return None
+        a = row["a"]
+        lock = a.pw_state != "locked"
+        plan, err = plan_lock(a.name, lock)
+        if not plan:
+            message(term, "Нельзя", [err], "warn")
+            return ("warn", err)
+        txt = ("Заблокировать вход по паролю? Вход по SSH-ключу при этом может остаться." if lock else "Снять блокировку пароля?")
+        if not confirm(term, [txt, "", "  " + " ".join(plan[0])], "Блокировка", yes="Выполнить"):
+            return ("info", "Отменено.")
+        ok, e = execute(plan, f"{'заблокирован' if lock else 'разблокирован'} пароль: {a.name}")
+        if not ok:
+            message(term, "Не получилось", [e], "err")
+            return ("err", "Не удалось.")
+        return ("ok", f"{a.name}: вход по паролю {'заблокирован' if lock else 'разблокирован'}.")
+
+    def set_password(term: Term, row) -> Any:
+        if _need_root(term):
+            return None
+        user = row["name"]
+        if not core.have("passwd"):
+            return ("err", "Команда passwd не найдена.")
+        with term.suspended():
+            print(f"Новый пароль для «{user}» (при вводе символы не отображаются):")
+            rc = subprocess.call(["passwd", user])
+        core.audit("пароль изменён" if rc == 0 else "смена пароля не удалась", user)
+        return ("ok", f"Пароль «{user}» изменён.") if rc == 0 else ("err", "Пароль не изменён.")
+
     cols = [Col("Имя", "name", 16), Col("Вход", "login", 12), Col("sudo", "sudo", 5), Col("Ключей", "keys", 7, "r"), Col("Группы", "groups", 0, color=lambda r: C.dim)]
     acts = [Act("n", "Новый", new_user, needs_row=False), Act("g", "В группу", group_act(True)), Act("u", "Из группы", group_act(False)),
-            Act("k", "SSH-ключ", add_key), Act("i", "Ключи", keys), Act("c", "Права .ssh", check_ssh)]
+            Act("k", "SSH-ключ", add_key), Act("i", "Ключи", keys), Act("c", "Права .ssh", check_ssh),
+            Act("p", "Пароль", set_password), Act("l", "Блок/разблок", lock_user), Act("d", "Удалить", delete_user)]
 
     def card(r):
         a = r["a"]
         return f"{ui.G['dot'] if a.can_login else ui.G['ring']} {a.name}{'  (sudo)' if a.is_sudo else ''}", f"вход: {r['login']} · ключей {a.keys} · {r['groups']}", C.text
 
-    list_view(term, "Пользователи и группы", cols, load, acts, refresh=0, on_enter=add_key, sel_hint="добавить ключ",
+    list_view(term, "Пользователи", cols, load, acts, refresh=0, on_enter=add_key, sel_hint="добавить ключ",
               empty="Обычных пользователей нет — только системные.", card=card)
+
+
+def groups_view(term: Term) -> None:
+    def load() -> List[Dict[str, Any]]:
+        return [{"id": g.name, "g": g, "name": g.name, "gid": str(g.gid),
+                 "members": ", ".join(g.members + [f"{u} (основная)" for u in g.primary_of]) or "нет участников",
+                 "kind": "системная" if g.system else ""} for g in groups_info(getattr(groups_view, "_all", False))]
+
+    def new_group(term: Term, row) -> Any:
+        if _need_root(term):
+            return None
+        name = prompt_text(term, "Новая группа", "Имя группы (латиницей)", validator=lambda v: plan_group_create(v)[1] or None,
+                           hint="Например: team. Участников можно добавить сразу после создания.")
+        if not name:
+            return ("info", "Отменено.")
+        plan, err = plan_group_create(name)
+        if not plan:
+            message(term, "Нельзя", [err], "err")
+            return ("err", err)
+        ok, e = execute(plan, f"группа создана: {name}")
+        if not ok:
+            message(term, "Не получилось", [e], "err")
+            return ("err", "Не удалось создать группу.")
+        return ("ok", f"Группа «{name}» создана.")
+
+    def delete_group(term: Term, row) -> Any:
+        if _need_root(term):
+            return None
+        name = row["name"]
+        plan, err = plan_group_delete(name)
+        if not plan:
+            message(term, "Удалить нельзя", [err], "warn")
+            return ("warn", err)
+        if not confirm(term, ["Будет выполнено:", "", "  " + " ".join(plan[0]), "", "Файлы с этой группой останутся, но потеряют имя группы (останется только номер)."],
+                       "Удаление группы", danger=True, yes="Удалить"):
+            return ("info", "Отменено.")
+        ok, e = execute(plan, f"группа удалена: {name}")
+        if not ok:
+            message(term, "Не получилось", [e], "err")
+            return ("err", "Не удалось удалить группу.")
+        return ("ok", f"Группа «{name}» удалена.")
+
+    def member(add: bool):
+        def fn(term: Term, row) -> Any:
+            if _need_root(term):
+                return None
+            g = row["name"]
+            if g in FORBIDDEN_GROUPS and add:
+                message(term, "Нельзя", [f"Группу «{g}» выдавать нельзя: {POWER[g]}."], "warn")
+                return ("warn", "Группа защищена.")
+            users = [a for a in accounts() if (g not in a.groups) == add]
+            items = [(a.name, a.name, "") for a in users]
+            if not items:
+                message(term, "Нечего выбирать", ["Подходящих пользователей нет."], "info")
+                return ("info", "Отменено.")
+            user = menu(term, f"Группа «{g}»: " + ("кого добавить" if add else "кого убрать"), items, width=70)
+            if not user:
+                return ("info", "Отменено.")
+            plan, err = plan_group(user, g, add)
+            if not plan:
+                message(term, "Нельзя", [err], "warn")
+                return ("warn", err)
+            lines = ["Будет выполнено:", "", "  " + " ".join(plan[0])]
+            if add and group_warning(g):
+                lines += ["", f"[!] Группа «{g}»: пользователь {group_warning(g)}."]
+            if not confirm(term, lines, "Участник группы", danger=bool(add and group_warning(g)), yes="Выполнить"):
+                return ("info", "Отменено.")
+            ok, e = execute(plan, f"{'добавлен в' if add else 'убран из'} группу {g}: {user}")
+            if not ok:
+                message(term, "Не получилось", [e], "err")
+                return ("err", "Не удалось.")
+            return ("ok", f"{user}: группа «{g}» {'добавлена' if add else 'убрана'}. Начнёт действовать при следующем входе.")
+        return fn
+
+    def toggle_system(term: Term, row) -> Any:
+        groups_view._all = not getattr(groups_view, "_all", False)  # type: ignore[attr-defined]
+        return ("info", "Показаны все группы." if groups_view._all else "Показаны только пользовательские группы.")  # type: ignore[attr-defined]
+
+    cols = [Col("Группа", "name", 18), Col("GID", "gid", 6, "r"), Col("Участники", "members", 0, color=lambda r: C.dim)]
+    acts = [Act("n", "Новая", new_group, needs_row=False), Act("a", "Добавить в группу", member(True)),
+            Act("r", "Убрать из группы", member(False)), Act("d", "Удалить", delete_group),
+            Act("s", "Системные", toggle_system, needs_row=False)]
+
+    def card(r):
+        g = r["g"]
+        return f"{ui.G['ring'] if g.system else ui.G['dot']} {g.name}  (gid {g.gid})", r["members"], C.text
+
+    groups_view._all = False  # type: ignore[attr-defined]
+    list_view(term, "Группы", cols, load, acts, refresh=0, empty="Пользовательских групп пока нет. Нажмите N, чтобы создать.", card=card)
+
+
+def run_view(term: Term) -> None:
+    while True:
+        v = menu(term, "Пользователи и группы", [
+            ("u", "Пользователи", "добавить, удалить, заблокировать вход, пароль, SSH-ключи, группы пользователя"),
+            ("g", "Группы", "создать и удалить группу, добавить или убрать участников"),
+        ], width=90)
+        if v is None:
+            return
+        (users_view if v == "u" else groups_view)(term)
 
 
 def plain() -> int:

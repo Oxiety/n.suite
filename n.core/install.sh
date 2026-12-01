@@ -13,8 +13,8 @@ MARK="# n-core launcher"
 say()  { printf '%s\n' "▸ $*"; }
 die()  { printf '%s\n' "! $*" >&2; exit 1; }
 
-[[ $EUID -eq 0 ]] || die "Запусти установщик через sudo:  sudo bash install.sh"
-command -v python3 >/dev/null || die "Не найден python3. Установи: sudo apt install python3"
+[[ $EUID -eq 0 ]] || die "Запустите установщик через sudo:  sudo bash install.sh"
+command -v python3 >/dev/null || die "Не найден python3. Установите: sudo apt install python3"
 python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3,10) else 1)' || die "Нужен Python 3.10 или новее."
 if [[ -e "$BIN/nsuite" ]] && ! grep -q "$MARK" "$BIN/nsuite" 2>/dev/null; then
   die "$BIN/nsuite уже существует и не принадлежит n.suite. Ничего не изменено."

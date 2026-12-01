@@ -156,13 +156,13 @@ def guard(path: str, recursive: bool) -> Tuple[str, str]:
     """('ok'|'danger'|'block', причина). block — не делаем вовсе; danger — только с особым подтверждением."""
     real = os.path.realpath(path)
     if real in TOP_LEVEL and real != "/tmp":
-        return "block", "Это корневая системная папка целиком. Выбери папку внутри неё."
+        return "block", "Это корневая системная папка целиком. Выберите папку внутри неё."
     if any(real == r for r in SYSTEM_ROOTS):
         return "block", "Это системная папка. Менять её права целиком — верный способ сломать сервер."
     if recursive and any(under(real, r) for r in SYSTEM_ROOTS):
         return "block", "Рекурсивно менять права внутри системных каталогов нельзя: сервер перестанет загружаться."
     if any(under(real, r) for r in SYSTEM_ROOTS):
-        return "danger", "Это системный каталог: меняй, только если точно знаешь, что делаешь."
+        return "danger", "Это системный каталог: меняй, только если точно знаете, что делаете."
     return "ok", ""
 
 
@@ -357,7 +357,7 @@ def execute(plan: Plan) -> Tuple[bool, List[str], Optional[str]]:
             ok = ok and bad == 0
         elif op[0] in ("acl", "revoke"):
             if not core.have("setfacl"):
-                return False, ["Нет программы setfacl. Поставь: sudo apt install acl"], snap
+                return False, ["Нет программы setfacl. Поставьте: sudo apt install acl"], snap
             for cmd in [c for c in plan.cmds if c.startswith("setfacl")]:
                 parts = shlex.split(cmd.split("     #")[0])
                 r = core.run(parts, timeout=120)
@@ -558,7 +558,7 @@ def run_tree(term: Term, start: str = "") -> None:
             top = idx - avail + 1
         cur = rows[idx]
         compact = ui.is_compact(w)
-        body = [st(" Куда нужен доступ? Найди папку или файл. ", C.dim), ""]
+        body = [st(" Куда нужен доступ? Найдите папку или файл. ", C.dim), ""]
         body += tree_lines(rows, idx, top, avail, w, compact)
         info_line = f" {cur.path}"
         if cur.err:
@@ -640,10 +640,10 @@ def invoker_home() -> str:
 def pick_user(term: Term, title: str, default: str = "") -> Optional[str]:
     users = local_users()
     me = invoker()
-    items = [(u, f"{u}{'  ← это ты' if u == me else ''}", "") for u in users]
+    items = [(u, f"{u}{'  ← это вы' if u == me else ''}", "") for u in users]
     items.append(("__other", "Ввести имя вручную", ""))
     sel = users.index(me) if me in users else 0
-    v = menu(term, title, items, selected=sel, subtitle=["Выбери пользователя:"])
+    v = menu(term, title, items, selected=sel, subtitle=["Выберите пользователя:"])
     if v == "__other":
         return prompt_text(term, title, "Имя пользователя", validator=lambda s: None if s.strip() in [p.pw_name for p in pwd.getpwall()] else "Такого пользователя нет") or None
     return v
@@ -695,7 +695,7 @@ def matrix_edit(term: Term, start: int, is_dir: bool) -> Optional[int]:
 def show_plan(term: Term, plan: Plan) -> bool:
     verdict, why = guard(plan.path, plan.recursive)
     if verdict == "block":
-        message(term, "Так нельзя", [why, "", "Выбери папку поглубже — например, конкретный проект или каталог сайта."], "err")
+        message(term, "Так нельзя", [why, "", "Выберите папку поглубже — например, конкретный проект или каталог сайта."], "err")
         return False
     lines = [*plan.words, ""]
     if plan.warn:
@@ -711,7 +711,7 @@ def show_plan(term: Term, plan: Plan) -> bool:
     if not confirm(term, lines, "Применить?", danger=danger, yes="Применить", no="Отмена"):
         return False
     if verdict == "danger":
-        v = prompt_text(term, "Системный каталог", "Напиши «понимаю», чтобы продолжить", validator=lambda s: None if s.strip().lower() == "понимаю" else "Нужно слово «понимаю»")
+        v = prompt_text(term, "Системный каталог", "Напишите «понимаю», чтобы продолжить", validator=lambda s: None if s.strip().lower() == "понимаю" else "Нужно слово «понимаю»")
         return bool(v)
     return True
 
@@ -726,7 +726,7 @@ def run_plan(term: Term, plan: Plan) -> Optional[str]:
 
 def edit(term: Term, path: str) -> None:
     if not core.is_root():
-        message(term, "Нужны права администратора", ["Менять права может только root. Запусти STK через sudo."], "warn")
+        message(term, "Нужны права администратора", ["Менять права может только root. Запустите STK через sudo."], "warn")
         return
     status: Optional[Tuple[str, str]] = None
     idx = 0
@@ -786,10 +786,10 @@ def handle(term: Term, info: Info, action: str) -> Optional[Tuple[str, str]]:
             if confirm(term, [f"Доступ выдан, но {user} всё равно не доберётся: родительская папка", f"  {chk['blocker']}", "не пускает внутрь.", "",
                               "Открыть проход (только «входить» — без права смотреть и менять там)?"], "Родитель не пускает", yes="Открыть", no="Не надо"):
                 run_plan(term, plan_open_parents(path, user, chk["blocker"]))
-            return ("warn", "Проверь доступ ещё раз (пункт «Проверить доступ»)")
+            return ("warn", "Проверьте доступ ещё раз (пункт «Проверить доступ»)")
         return ("ok", f"{user} получил доступ" + (f": читать {'✓' if chk['read'] else '✗'}, менять {'✓' if chk['write'] else '✗'}" if chk["read"] is not None else ""))
     if action == "p":
-        v = menu(term, "Готовый режим", [(k, lab, desc[:40]) for k, lab, _m, desc, _d in PRESETS], subtitle=["Выбери, кто что может:"], width=100)
+        v = menu(term, "Готовый режим", [(k, lab, desc[:40]) for k, lab, _m, desc, _d in PRESETS], subtitle=["Выберите, кто что может:"], width=100)
         if not v:
             return None
         _k, lab, (dm, fm), desc, danger = next(x for x in PRESETS if x[0] == v)
