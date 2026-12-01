@@ -9,7 +9,7 @@ FLAGS_FOR = {"INBOX": "", "Sent": "\\Sent", "Junk": "\\Junk", "Trash": "\\Trash"
 
 
 class Store:
-    def __init__(self, user="northling", password="secret", flagged=True):
+    def __init__(self, user="testuser", password="secret", flagged=True):
         self.user, self.password = user, password
         self.flagged = flagged
         self.folders = {n: [] for n in FLAGS_FOR}
@@ -285,7 +285,7 @@ def start_imap(store):
     return s
 
 
-def start_smtp(user="northling", password="secret"):
+def start_smtp(user="testuser", password="secret"):
     s = _TCP(("127.0.0.1", 0), SmtpHandler)
     s.user, s.password, s.received, s.bad_rcpts = user, password, [], set()
     threading.Thread(target=s.serve_forever, daemon=True).start()

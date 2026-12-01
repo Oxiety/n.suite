@@ -337,7 +337,7 @@ def run_view(term: Term) -> None:
                 return ("warn", err)
             lines = ["Будет выполнено:", "", "  " + " ".join(plan[0])]
             if add and group_warning(g):
-                lines += ["", f"⚠ Группа «{g}»: пользователь {group_warning(g)}."]
+                lines += ["", f"[!] Группа «{g}»: пользователь {group_warning(g)}."]
             if not confirm(term, lines, "Группа", danger=bool(add and group_warning(g)), yes="Выполнить"):
                 return ("info", "Отменено.")
             ok, e = execute(plan, f"{'добавлен в' if add else 'убран из'} группу {g}: {user}")

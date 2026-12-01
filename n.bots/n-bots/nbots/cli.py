@@ -143,7 +143,7 @@ def run_bot(args: List[str]) -> int:
         return 2
     cfg = core.BotConfig.load(spec.id)
     if not cfg.configured:
-        print(f"Бот {spec.id} не настроен (нет токена в {cfg.path}). Запусти: sudo nbots")
+        print(f"Бот {spec.id} не настроен (нет токена в {cfg.path}). Запустите: sudo nbots")
         return 78
     from .tg import Telegram
     return spec.cls()(cfg, Telegram(cfg.token)).run()

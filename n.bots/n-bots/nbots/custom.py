@@ -2,7 +2,7 @@
 
 Определения лежат в /etc/n-bots/custom-bots/ (читает служба nbots, пишет root):
   <id>.json  — описание (название, вид, кнопки);
-  <id>.py    — только для вида «script»: класс Custom(Bot) с твоей логикой.
+  <id>.py    — только для вида «script»: класс Custom(Bot) с вашей логикой.
 """
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ CUSTOM_DIR = P(os.path.join(CONFIG_DIR, "custom-bots"))
 ID_RE = re.compile(r"^[a-z][a-z0-9-]{1,23}$")
 RESERVED = {"sentinel", "music", "northling", "notes", "custom", "all"}
 
-SCRIPT_TEMPLATE = '''"""Свой бот «{title}». Файл можно править: после правки — sudo nbots restart {id}."""
+SCRIPT_TEMPLATE = '''"""Свой бот «{title}». Файл можно править; после правки выполните: sudo nbots restart {id}."""
 from nbots.bot import Bot
 
 
@@ -27,15 +27,15 @@ class Custom(Bot):
     id = "{id}"
     title = "{title}"
     COMMANDS = [("menu", "показать кнопки"), ("ping", "проверка связи")]
-    MENU = [["🏓 Пинг"]]
-    BUTTONS = {{"🏓 Пинг": "cmd_ping"}}
+    MENU = [["Пинг"]]
+    BUTTONS = {{"Пинг": "cmd_ping"}}
     PLACEHOLDER = "Что делаем?"
 
     def welcome(self) -> str:
-        return "Привет! Это твой бот «{title}». Правь его в {path}"
+        return "Здравствуйте! Это бот «{title}». Его код находится в {path}"
 
     def cmd_ping(self, msg, args):
-        self.say(msg["chat"]["id"], "Понг 🏓 Всё работает!")
+        self.say(msg["chat"]["id"], "Понг. Всё работает.")
 '''
 
 
@@ -88,10 +88,10 @@ def create(bot_id: str, title: str, kind: str, desc: str = "") -> Dict[str, Any]
     d: Dict[str, Any] = {"id": bot_id, "title": title.strip() or bot_id, "kind": kind,
                          "desc": desc.strip() or ("Свой бот" if kind == "simple" else "Свой бот (Python)")}
     if kind == "simple":
-        d["welcome"] = "Привет! Жми кнопки внизу 👇"
-        d["buttons"] = [{"label": "👋 Привет", "reply": "И тебе привет!"}]
+        d["welcome"] = "Здравствуйте! Выберите действие кнопками внизу."
+        d["buttons"] = [{"label": "Привет", "reply": "И вам здравствуйте!"}]
     else:
-        atomic_write(path_py(bot_id), SCRIPT_TEMPLATE.format(id=bot_id, title=d["title"].replace('"', "'"),
+        atomic_write(path_py(bot_id), SCRIPT_TEMPLATE.format(id=bot_id, title=d["title"].replace('"', "'").replace("\\", ""),
                                                               path=path_py(bot_id)), 0o644)
     save_def(d)
     return d
@@ -113,9 +113,9 @@ def simple_class(d: Dict[str, Any]) -> Type[Bot]:
     """Бот «кнопка → ответ»: описывается одним JSON, без кода."""
     buttons = [b for b in d.get("buttons", []) if isinstance(b, dict) and b.get("label") and b.get("reply")][:24]
     rows = [[b["label"] for b in buttons[i:i + 2]] for i in range(0, len(buttons), 2)]
-    attrs: Dict[str, Any] = {"id": d["id"], "title": d.get("title", d["id"]), "MENU": rows or [["❓ Помощь"]],
+    attrs: Dict[str, Any] = {"id": d["id"], "title": d.get("title", d["id"]), "MENU": rows or [["Помощь"]],
                              "COMMANDS": [("menu", "показать кнопки"), ("help", "помощь")],
-                             "PLACEHOLDER": "Выбирай 👇", "BUTTONS": {}}
+                             "PLACEHOLDER": "Выберите действие", "BUTTONS": {}}
 
     def make(reply: str):
         def handler(self: Bot, msg: Dict[str, Any], args: str) -> None:
@@ -127,8 +127,8 @@ def simple_class(d: Dict[str, Any]) -> Type[Bot]:
         attrs[name] = make(str(b["reply"]))
         attrs["BUTTONS"][b["label"]] = name
     if not buttons:
-        attrs["BUTTONS"]["❓ Помощь"] = "cmd_help"
-    welcome = str(d.get("welcome") or "Привет!")
+        attrs["BUTTONS"]["Помощь"] = "cmd_help"
+    welcome = str(d.get("welcome") or "Здравствуйте!")
     attrs["welcome"] = lambda self: welcome
     return type("SimpleBot_" + d["id"].replace("-", "_"), (Bot,), attrs)
 
@@ -136,9 +136,9 @@ def simple_class(d: Dict[str, Any]) -> Type[Bot]:
 def script_class(bot_id: str) -> Type[Bot]:
     spec = importlib.util.spec_from_file_location("nbots_custom_" + bot_id.replace("-", "_"), path_py(bot_id))
     if not spec or not spec.loader:
-        raise ImportError(f"не могу открыть {path_py(bot_id)}")
+        raise ImportError(f"не удалось открыть {path_py(bot_id)}")
     mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)           # код твой собственный — он и должен выполняться
+    spec.loader.exec_module(mod)           # код принадлежит владельцу сервера, поэтому выполняется
     cls = getattr(mod, "Custom", None)
     if not (isinstance(cls, type) and issubclass(cls, Bot)):
         raise ImportError(f"в {path_py(bot_id)} нет класса Custom(Bot)")

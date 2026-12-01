@@ -89,7 +89,7 @@ def _update_menu(term: Term, name: str):
         if perr:
             sub.append(st("Не удалось проверить: " + perr, C.bad))
         elif plan and plan.empty:
-            sub.append(st("✔ Сайт актуален, обновлять нечего.", C.ok))
+            sub.append(st("✓ Сайт актуален, обновлять нечего.", C.ok))
         elif plan:
             sub.append(st(f"Есть обновление: файлов затронет {plan.total}", C.warn, bold=True))
         sub.append("")

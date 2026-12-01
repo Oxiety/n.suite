@@ -12,6 +12,7 @@ import imaplib
 import mimetypes
 import re
 import smtplib
+import socket
 import ssl
 import time
 from dataclasses import dataclass, field
@@ -26,6 +27,23 @@ class MailError(Exception):
 
 class AuthError(MailError):
     pass
+
+
+def net_reason(exc: BaseException) -> str:
+    """Короткое понятное описание сетевой ошибки (вместо английского текста системы)."""
+    if isinstance(exc, ConnectionRefusedError):
+        return "соединение отклонено: служба не запущена или не установлена"
+    if isinstance(exc, socket.gaierror):
+        return "имя сервера не найдено (проверьте адрес в конфигурации)"
+    if isinstance(exc, (socket.timeout, TimeoutError)):
+        return "истекло время ожидания ответа"
+    if isinstance(exc, ssl.SSLCertVerificationError):
+        return "сертификат сервера не прошёл проверку (при необходимости установите imap_verify/smtp_verify в false)"
+    if isinstance(exc, ssl.SSLError):
+        return "ошибка TLS-соединения (проверьте порт и параметры imap_ssl/smtp_starttls)"
+    if isinstance(exc, (ConnectionResetError, BrokenPipeError, EOFError)):
+        return "соединение разорвано сервером"
+    return str(exc) or exc.__class__.__name__
 
 
 # ───────────────────────── папки ─────────────────────────
@@ -326,8 +344,9 @@ class Mail:
                 self.M = imaplib.IMAP4_SSL(c["imap_host"], c["imap_port"], ssl_context=_ctx(c["imap_verify"]), timeout=25)
             else:
                 self.M = imaplib.IMAP4(c["imap_host"], c["imap_port"], timeout=25)
-        except (OSError, imaplib.IMAP4.error) as exc:
-            raise MailError(f"Не удалось подключиться к IMAP ({c['imap_host']}:{c['imap_port']}): {exc}") from exc
+        except (OSError, imaplib.IMAP4.error, EOFError) as exc:
+            hint = " Проверьте, что Dovecot установлен и запущен: systemctl status dovecot." if isinstance(exc, ConnectionRefusedError) else ""
+            raise MailError(f"Не удалось подключиться к IMAP ({c['imap_host']}:{c['imap_port']}): {net_reason(exc)}.{hint}") from exc
         try:
             if self.password.isascii():
                 self.M.login(self.user, self.password)
@@ -335,10 +354,12 @@ class Mail:
                 self.M.authenticate("PLAIN", lambda _x: f"\0{self.user}\0{self.password}".encode("utf-8"))
         except imaplib.IMAP4.error as exc:
             self.close()
+            if re.search(r"UNAVAILABLE|TEMP|too many|rate.?limit|try again", str(exc), re.I):
+                raise MailError("Почтовый сервер временно отклонил вход (перегрузка или лимит соединений). Повторите попытку позже.") from exc
             raise AuthError("Неверный логин или пароль.") from exc
-        except OSError as exc:
+        except (OSError, EOFError) as exc:
             self.close()
-            raise MailError(f"IMAP: {exc}") from exc
+            raise MailError(f"IMAP: {net_reason(exc)}") from exc
         return self
 
     def close(self) -> None:
@@ -549,6 +570,10 @@ class Mail:
 
 # ───────────────────────── отправка ─────────────────────────
 
+MAX_RECIPIENTS = 100
+_BAD_ADDR = re.compile(r"[\x00-\x20\x7f<>\"\\(),:;\[\]]")
+
+
 def parse_recipients(value: str) -> List[str]:
     """Строка «a@b, Имя <c@d>» → список чистых ASCII-адресов (smtputf8 на сервере выключен)."""
     out: List[str] = []
@@ -557,6 +582,8 @@ def parse_recipients(value: str) -> List[str]:
         addr = addr.strip()
         if not addr:
             raise MailError("Некорректный адрес в списке получателей.")   # getaddresses молча превращает мусор в пустышку
+        if _BAD_ADDR.search(addr):
+            raise MailError(f"Некорректный адрес: «{addr.strip()[:80]!s}».")
         if "@" not in addr or addr.count("@") != 1:
             raise MailError(f"Некорректный адрес: «{addr}».")
         local, domain = addr.split("@")
@@ -569,6 +596,8 @@ def parse_recipients(value: str) -> List[str]:
         except UnicodeError:
             raise MailError(f"Некорректный домен в адресе «{addr}».") from None
         out.append(f"{local}@{domain}")
+        if len(out) > MAX_RECIPIENTS:
+            raise MailError(f"Слишком много получателей (не более {MAX_RECIPIENTS}).")
     return out
 
 
@@ -582,8 +611,20 @@ def build_message(cfg: Dict[str, Any], user: str, to: str, subject: str, body: s
     rcpt = parse_recipients(to)
     ccl = parse_recipients(cc) if cc else []
     if not rcpt and not ccl:
-        raise MailError("Укажи, кому отправить письмо.")
-    # cte_type='7bit': на проводе только ASCII (на сервере smtputf8_enable = no, Postbox иначе ругается)
+        raise MailError("Укажите, кому отправить письмо.")
+    try:
+        return _build(cfg, user, rcpt, ccl, subject, body, attachments, in_reply_to, references)
+    except ValueError as exc:                      # недопустимые символы в заголовках/именах файлов
+        raise MailError(f"Письмо не может быть собрано: {exc}") from exc
+
+
+def _safe_name(name: str) -> str:
+    return re.sub(r"[\x00-\x1f\x7f]", "_", name or "").strip() or "файл"
+
+
+def _build(cfg: Dict[str, Any], user: str, rcpt: List[str], ccl: List[str], subject: str, body: str,
+           attachments: Sequence[Attachment], in_reply_to: str, references: str) -> Tuple[EmailMessage, List[str]]:
+    # cte_type='7bit': на проводе только ASCII (совместимость с Postfix при smtputf8_enable = no)
     msg = EmailMessage(policy=email.policy.SMTP.clone(cte_type="7bit"))
     frm = from_address(cfg, user)
     msg["From"] = email.utils.formataddr((cfg.get("from_name", ""), frm)) if cfg.get("from_name") else frm
@@ -607,7 +648,9 @@ def build_message(cfg: Dict[str, Any], user: str, to: str, subject: str, body: s
         if total > limit:
             raise MailError(f"Вложения больше {cfg.get('max_attachment_mb', 20)} МБ.")
         mt, _, st = (a.ctype or "application/octet-stream").partition("/")
-        msg.add_attachment(a.data, maintype=mt or "application", subtype=st or "octet-stream", filename=a.name)
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]*", mt) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]*", st):
+            mt, st = "application", "octet-stream"
+        msg.add_attachment(a.data, maintype=mt, subtype=st, filename=_safe_name(a.name))
     return msg, rcpt + ccl
 
 
@@ -618,16 +661,22 @@ def send(cfg: Dict[str, Any], user: str, password: str, msg: EmailMessage, rcpts
     try:
         s = smtplib.SMTP(cfg["smtp_host"], cfg["smtp_port"], timeout=40)
     except (OSError, smtplib.SMTPException) as exc:
-        raise MailError(f"Не удалось подключиться к SMTP ({cfg['smtp_host']}:{cfg['smtp_port']}): {exc}") from exc
+        hint = " Проверьте, что Postfix установлен и запущен: systemctl status postfix." if isinstance(exc, ConnectionRefusedError) else ""
+        raise MailError(f"Не удалось подключиться к SMTP ({cfg['smtp_host']}:{cfg['smtp_port']}): {net_reason(exc)}.{hint}") from exc
     try:
         s.ehlo()
         if cfg["smtp_starttls"]:
-            s.starttls(context=_ctx(cfg["smtp_verify"]))
+            try:
+                s.starttls(context=_ctx(cfg["smtp_verify"]))
+            except smtplib.SMTPNotSupportedError:
+                raise MailError("SMTP-сервер не поддерживает STARTTLS. Проверьте порт (587) и параметр smtp_starttls.") from None
             s.ehlo()
         try:
             s.login(user, password)
         except smtplib.SMTPAuthenticationError as exc:
             raise AuthError("SMTP отклонил логин или пароль.") from exc
+        except smtplib.SMTPNotSupportedError:
+            raise MailError("SMTP-сервер не предлагает авторизацию. Проверьте, что включён submission (порт 587, SASL) в Postfix.") from None
         except UnicodeEncodeError:
             raise MailError("SMTP-вход не поддерживает пароли с не-латинскими символами.") from None
         try:
@@ -635,12 +684,19 @@ def send(cfg: Dict[str, Any], user: str, password: str, msg: EmailMessage, rcpts
         except smtplib.SMTPRecipientsRefused as exc:
             bad = ", ".join(exc.recipients)
             raise MailError(f"Сервер отклонил получателей: {bad}") from exc
+        except smtplib.SMTPSenderRefused as exc:
+            raise MailError(f"Сервер отклонил адрес отправителя ({exc.sender}). Проверьте параметр domain в конфигурации.") from exc
         except smtplib.SMTPResponseException as exc:
-            raise MailError(f"Сервер ответил {exc.smtp_code}: {exc.smtp_error.decode('utf-8', 'replace')}") from exc
+            err = exc.smtp_error.decode("utf-8", "replace") if isinstance(exc.smtp_error, bytes) else str(exc.smtp_error)
+            raise MailError(f"Сервер ответил {exc.smtp_code}: {err}") from exc
+    except MailError:
+        raise
+    except smtplib.SMTPServerDisconnected as exc:
+        raise MailError("SMTP-сервер закрыл соединение.") from exc
     except smtplib.SMTPException as exc:
         raise MailError(f"SMTP: {exc}") from exc
-    except OSError as exc:
-        raise MailError(f"SMTP: {exc}") from exc
+    except (OSError, EOFError) as exc:
+        raise MailError(f"SMTP: {net_reason(exc)}") from exc
     finally:
         try:
             s.quit()

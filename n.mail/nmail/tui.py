@@ -98,13 +98,24 @@ def body_lines(text: str, width: int) -> List[str]:
     return out
 
 
+def kv_wrapped(key: str, value: str, width: int, color: Any = None, kw: int = 9) -> List[str]:
+    """Строка «ключ  значение» с переносом длинного значения (ничего не обрезается; на узком экране ключ идёт отдельной строкой)."""
+    vw = width - kw
+    if vw < 16:                              # телефон: ключ сверху, значение ниже на всю ширину
+        out = [st(key, C.dim)]
+        out += [st(x, color) if color else x for x in wrap(value, max(width - 2, 8))]
+        return out
+    parts = wrap(value, vw) or [""]
+    return [kv(key if i == 0 else "", st(x, color) if color else x, kw) for i, x in enumerate(parts)]
+
+
 def header_lines(p: Parsed, width: int) -> List[str]:
-    lines = [kv("От", st(clip(clean(p.from_), width - 12), C.acc), 9), kv("Кому", clip(clean(p.to) or "—", width - 12), 9)]
+    lines = kv_wrapped("От", clean(p.from_), width, C.acc) + kv_wrapped("Кому", clean(p.to) or "—", width)
     if p.cc:
-        lines.append(kv("Копия", clip(clean(p.cc), width - 12), 9))
-    lines.append(kv("Дата", fmt_full(p.ts, p.date), 9))
+        lines += kv_wrapped("Копия", clean(p.cc), width)
+    lines += kv_wrapped("Дата", fmt_full(p.ts, p.date), width)
     if p.atts:
-        lines.append(kv("Вложения", st(", ".join(f"{clean(a.name)} ({_size(len(a.data))})" for a in p.atts), C.warn), 9))
+        lines += kv_wrapped("Вложения", ", ".join(f"{clean(a.name)} ({_size(len(a.data))})" for a in p.atts), width, C.warn)
     return lines
 
 
@@ -119,11 +130,11 @@ def login(term: Term, cfg: Dict[str, Any]) -> Optional[Client]:
     password = cfgmod.resolve_password(cfg)
     for attempt in range(4):
         if not password:
-            u = prompt_text(term, "Вход", f"Логин на {cfg['domain']}", user, hint="Тот же, что для IMAP/SMTP на сервере.")
+            u = prompt_text(term, "Вход", f"Логин на {cfg['domain']}", user, hint="Логин почтового ящика на сервере (тот же, что для IMAP/SMTP).")
             if u is None:
                 return None
             user = u
-            p = prompt_text(term, "Вход", f"Пароль для {user}", "", secret=True, hint="Нигде не сохраняется.")
+            p = prompt_text(term, "Вход", f"Пароль для {user}", "", secret=True, hint="Пароль нигде не сохраняется.")
             if p is None:
                 return None
             password = p
@@ -192,7 +203,7 @@ def compose(term: Term, cl: Client, draft: Optional[Dict[str, str]] = None) -> O
                 if not os.access(p, os.R_OK):
                     return f"Нет доступа к файлу: {part}"
             return None
-        fl = prompt_text(term, "Новое письмо", "Вложения — пути через запятую (Enter — без вложений)", "", validator=v_files,
+        fl = prompt_text(term, "Новое письмо", "Вложения: пути к файлам через запятую (Enter: без вложений)", "", validator=v_files,
                          allow_empty=True, step="3/4")
         if fl is None:
             return None
@@ -346,14 +357,18 @@ def draw(term: Term, cl: Client, v: View, status: Optional[Tuple[str, str]]) -> 
     pl: List[str] = []
     ptitle = "Письмо"
     if r is None:
-        pl = [st("Выбери письмо в списке.", C.dim)]
+        pl = [st("Выберите письмо в списке.", C.dim)]
     elif p is None:
         err = v.bodies.get((v.role, r["uid"]))
         pl = [st(str(err or "Не удалось прочитать письмо."), C.bad)]
     else:
-        ptitle = clip(clean(p.subject) or "(без темы)", pw - 6)
         iw = pw - 4
-        pl = header_lines(p, iw) + [st(G["h"] * iw, C.faint)] + body_lines(p.text or "(пустое письмо)", iw)
+        subj = clean(p.subject) or "(без темы)"
+        ptitle = clip(subj, pw - 6)
+        pl = header_lines(p, iw)
+        if vlen(subj) > pw - 6:             # тема не поместилась в заголовок рамки: показываем целиком в тексте
+            pl = kv_wrapped("Тема", subj, iw) + pl
+        pl = pl + [st(G["h"] * iw, C.faint)] + body_lines(p.text or "(пустое письмо)", iw)
     pv = max(ph - 2, 1)
     v.scroll = max(0, min(v.scroll, max(len(pl) - pv, 0)))
     pbox = box(pl[v.scroll: v.scroll + pv], pw, title=ptitle, height=ph)
@@ -369,7 +384,7 @@ def save_attachments(term: Term, cl: Client, p: Parsed) -> Optional[str]:
     chosen = p.atts
     if len(p.atts) > 1:
         items = [("0", "Все вложения", f"{len(p.atts)} шт.")] + [
-            (str(i), clean(a.name)[:26], _size(len(a.data))) for i, a in enumerate(p.atts, 1)]
+            (str(i), clean(a.name), _size(len(a.data))) for i, a in enumerate(p.atts, 1)]
         pick = menu(term, "Сохранить вложения", items, keys=False, width=70)
         if pick is None:
             return None
@@ -401,7 +416,10 @@ def save_attachments(term: Term, cl: Client, p: Parsed) -> Optional[str]:
 
 def open_full(term: Term, cl: Client, v: View, p: Parsed) -> Optional[str]:
     w, _h = term.size()
-    lines = header_lines(p, w - 8) + [st(G["h"] * (w - 8), C.faint)] + body_lines(p.text or "(пустое письмо)", w - 8)
+    iw = max(w - 8, 20)
+    subj = clean(p.subject) or "(без темы)"
+    lines = (kv_wrapped("Тема", subj, iw) if vlen(subj) > max(w - 24, 12) else []) + header_lines(p, iw) \
+        + [st(G["h"] * iw, C.faint)] + body_lines(p.text or "(пустое письмо)", iw)
     result: List[Optional[str]] = [None]
 
     def do_reply() -> Optional[List[str]]:
@@ -411,7 +429,7 @@ def open_full(term: Term, cl: Client, v: View, p: Parsed) -> Optional[str]:
     def do_save() -> Optional[List[str]]:
         result[0] = save_attachments(term, cl, p)
         return None
-    ui.pager(term, clip(clean(p.subject) or "Письмо", 40), lines, extra={"r": ("ответить", do_reply), "a": ("вложения", do_save)})
+    ui.pager(term, clip(clean(p.subject) or "Письмо", max(w - 24, 12)), lines, extra={"r": ("ответить", do_reply), "a": ("вложения", do_save)})
     return result[0]
 
 

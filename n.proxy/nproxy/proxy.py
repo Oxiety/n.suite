@@ -18,6 +18,13 @@ class ProxyError(Exception):
     """Ошибка конфигурации или проверки прокси."""
 
 
+def _as_bool(v: Any) -> bool:
+    """В JSON, правленном вручную, встречается "false" строкой: bool("false") был бы True."""
+    if isinstance(v, str):
+        return v.strip().lower() in ("1", "true", "yes", "on", "да")
+    return bool(v)
+
+
 @dataclass
 class ProxyConfig:
     enabled: bool = False
@@ -30,7 +37,7 @@ class ProxyConfig:
     def from_dict(cls, data: Dict[str, Any]) -> "ProxyConfig":
         try:
             return cls(
-                enabled=bool(data.get("enabled", False)),
+                enabled=_as_bool(data.get("enabled", False)),
                 host=str(data.get("host", "")).strip(),
                 port=int(data.get("port", 0) or 0),
                 username=str(data.get("username", "")),
@@ -43,7 +50,7 @@ class ProxyConfig:
         if not self.enabled:
             return
         if not self.host or any(c in self.host for c in "/?#@:") or any(c.isspace() for c in self.host):
-            raise ProxyError("Укажи корректный адрес прокси без схемы и пути")
+            raise ProxyError("Укажите корректный адрес прокси без схемы и пути")
         if not 1 <= self.port <= 65535:
             raise ProxyError("Порт должен быть от 1 до 65535")
         if bool(self.username) != bool(self.password):

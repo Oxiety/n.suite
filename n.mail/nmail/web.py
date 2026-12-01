@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import imaplib
 import json
 import mimetypes
 import os
@@ -24,11 +25,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import parse_qs, quote, urlparse
 
-from . import PRODUCT, __version__, mailcore, sanitize
+from . import PRODUCT, __version__, config, mailcore, sanitize
 from .mailcore import Attachment, AuthError, Mail, MailError
 
 WEBUI = os.path.join(os.path.dirname(os.path.abspath(__file__)), "webui")
 COOKIE = "nmail_sid"
+MAX_SESSIONS = 500
 STATIC = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/app.css": ("app.css", "text/css; charset=utf-8"),
@@ -65,6 +67,9 @@ class Throttle:
     def fail(self, key: str) -> None:
         now = time.time()
         with self.lock:
+            if len(self.fails) > 5000:          # не даём словарю расти бесконечно при переборе адресов
+                self.fails = {k: v for k, v in self.fails.items() if v and now - v[-1] < self.window}
+                self.blocked = {k: t for k, t in self.blocked.items() if t > now}
             lst = [t for t in self.fails.get(key, []) if now - t < self.window] + [now]
             self.fails[key] = lst
             if len(lst) >= self.max_fail:
@@ -99,6 +104,8 @@ class App:
             now = time.time()
             for k in [k for k, s in self.sessions.items() if s.expires < now]:
                 del self.sessions[k]
+            while len(self.sessions) >= MAX_SESSIONS:       # самая старая по сроку — вон
+                del self.sessions[min(self.sessions, key=lambda k: self.sessions[k].expires)]
             self.sessions[token] = Session(user, password, self.ttl)
         return self.sign(token)
 
@@ -169,6 +176,7 @@ class Handler(BaseHTTPRequestHandler):
     server_version = "n-mail"
     sys_version = ""
     protocol_version = "HTTP/1.1"
+    timeout = 60            # медленные/зависшие клиенты не должны занимать поток бесконечно
     app: App  # задаётся в serve()
 
     # — служебное —
@@ -290,7 +298,10 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/api/login":
             return self.login()
         if u.path == "/api/logout":
-            m = SimpleCookie(self.headers.get("Cookie", "")).get(COOKIE)
+            try:
+                m = SimpleCookie(self.headers.get("Cookie", "")).get(COOKIE)
+            except Exception:  # noqa: BLE001 — повреждённый заголовок Cookie
+                m = None
             if m:
                 self.app.drop(m.value)
             return self.json({"ok": True}, headers=self.cookie_header("", 0))
@@ -306,9 +317,9 @@ class Handler(BaseHTTPRequestHandler):
             self.err(401, str(exc))
         except MailError as exc:
             self.err(400, str(exc))
-        except (OSError, ConnectionError) as exc:
+        except (OSError, EOFError, imaplib.IMAP4.error) as exc:
             sys.stderr.write(f"mail backend error: {exc!r}\n")
-            self.err(502, "Почтовый сервер недоступен. Попробуй ещё раз.")
+            self.err(502, "Почтовый сервер недоступен. Повторите попытку позже.")
         except Exception as exc:  # noqa: BLE001
             sys.stderr.write(f"internal error: {exc!r}\n")
             self.err(500, "Внутренняя ошибка.")
@@ -339,9 +350,11 @@ class Handler(BaseHTTPRequestHandler):
         for k in keys:
             wait = self.app.throttle.left(k)
             if wait:
-                return self.err(429, f"Слишком много попыток. Подожди {wait // 60 + 1} мин.", {"Retry-After": str(wait)})
+                return self.err(429, f"Слишком много попыток входа. Повторите через {wait // 60 + 1} мин.", {"Retry-After": str(wait)})
         if not user or not password or len(user) > 64 or len(password) > 512:
-            return self.err(400, "Введи логин и пароль.")
+            return self.err(400, "Введите логин и пароль.")
+        if not cfg["allowed_users"]:
+            return self.err(503, "Вход не настроен: администратору нужно выполнить «sudo nmail setup» и перезапустить службу.")
         allowed = user in cfg["allowed_users"]
         try:
             if not allowed:
@@ -420,7 +433,10 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/att":
                 p = m.get(name, uid, mark_seen=False)
                 try:
-                    a = p.atts[int(qs.get("i", "-1"))]
+                    idx = int(qs.get("i", "-1"))
+                    if idx < 0:
+                        raise IndexError
+                    a = p.atts[idx]
                 except (ValueError, IndexError):
                     raise MailError("Вложение не найдено.") from None
                 ctype = "application/octet-stream"   # всегда скачивание, никогда не «открыть в браузере»
@@ -484,6 +500,9 @@ def make_server(cfg: Dict[str, Any], host: Optional[str] = None, port: Optional[
 def serve(cfg: Dict[str, Any]) -> int:
     for e in cfg.get("_errors", []):
         sys.stderr.write(f"config: {e}\n")
+    if not cfg.get("allowed_users") or not config.is_configured(cfg):
+        sys.stderr.write("config: почта не настроена (домен example.com или пустой список allowed_users). "
+                         "Выполните «sudo nmail setup» и перезапустите службу.\n")
     srv = make_server(cfg)
     h, p = srv.server_address[:2]
     sys.stderr.write(f"{PRODUCT} {__version__}: веб на http://{h}:{p} (IMAP {cfg['imap_host']}:{cfg['imap_port']}, "

@@ -165,7 +165,7 @@ class WhatsUpTests(unittest.TestCase):
 
     def test_healthy(self):
         fs = whatsup.diagnose(self.healthy())
-        self.assertEqual(fs, []); self.assertIn("🟢", whatsup.verdict(fs))
+        self.assertEqual(fs, []); self.assertIn("[ok]", whatsup.verdict(fs))
 
     def test_problems_sorted_worst_first_and_explained(self):
         fs = whatsup.diagnose(self.healthy(disks=[("/", .97, 97, 100)], failed=["app.service"], oom=2, reboot_required=True, nginx_errors={"perm": 3}))
@@ -173,7 +173,7 @@ class WhatsUpTests(unittest.TestCase):
         txt = "\n".join(f.title + f.why + f.todo for f in fs)
         for w in ("почти полон", "app", "памяти", "прав", "перезагрузк"):
             self.assertIn(w, txt)
-        self.assertIn("🔴", whatsup.verdict(fs))
+        self.assertIn("[!]", whatsup.verdict(fs))
         for f in fs:
             self.assertTrue(f.why and f.todo)
 

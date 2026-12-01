@@ -61,7 +61,7 @@ def describe(eff: Optional[Dict[str, str]] = None) -> List[str]:
     e = eff or effective()
     root = {"yes": "разрешён (опасно)", "no": "запрещён", "prohibit-password": "только по ключу", "without-password": "только по ключу"}.get(e["permitrootlogin"].lower(), e["permitrootlogin"])
     return [f"Порт SSH: {e['port']}",
-            "Вход по паролю: " + ("ВКЛЮЧЁН — пароль можно подобрать" if password_login_on() else "выключен — только по ключам ✔"),
+            "Вход по паролю: " + ("ВКЛЮЧЁН — пароль можно подобрать" if password_login_on() else "выключен — только по ключам ✓"),
             f"Вход под root: {root}",
             "Вход по ключу: " + ("работает" if e["pubkeyauthentication"].lower() != "no" else "ВЫКЛЮЧЕН")]
 

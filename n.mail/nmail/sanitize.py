@@ -17,6 +17,8 @@ TAGS = {
     "thead", "tr", "tt", "u", "ul",
 }
 VOID = {"br", "hr", "img", "col"}
+# теги без закрывающей пары: их содержимое отбрасывать не нужно, достаточно пропустить сам тег
+DROP_VOID = {"embed", "input", "source", "track", "base", "link", "meta", "param"}
 DROP_CONTENT = {"script", "title", "iframe", "object", "embed", "template", "noscript", "head", "svg", "math",
                 "form", "select", "textarea", "button", "audio", "video", "canvas", "applet", "frameset"}
 ATTRS = {"href", "src", "alt", "title", "width", "height", "align", "valign", "bgcolor", "color", "border",
@@ -27,7 +29,11 @@ SAFE_HREF = re.compile(r"^(https?:|mailto:|tel:)", re.I)
 MAX_INLINE = 3 * 1024 * 1024
 
 
+_CSS_ESC = re.compile(r"\\[0-9a-fA-F]{1,6}\s?|\\.", re.S)
+
+
 def clean_css(css: str) -> str:
+    css = _CSS_ESC.sub("", css)              # \75rl( и подобные обходы фильтра
     css = re.sub(r"@import[^;]*;?", "", css, flags=re.I)
     css = re.sub(r"expression\s*\(", "(", css, flags=re.I)
     return css.replace("</", "<\\/")
@@ -55,6 +61,8 @@ class _San(HTMLParser):
         return ""
 
     def handle_starttag(self, tag, attrs):
+        if tag in DROP_VOID:
+            return
         if tag in DROP_CONTENT:
             self.skip += 1
             return
@@ -76,7 +84,7 @@ class _San(HTMLParser):
                 if not v:
                     continue
             elif k == "style":
-                if BAD_CSS.search(v):
+                if BAD_CSS.search(v) or "\\" in v:
                     continue
             parts.append(f'{k}="{html.escape(v, quote=True)}"')
         if tag == "a":
@@ -87,6 +95,8 @@ class _San(HTMLParser):
         self.out.append("<" + " ".join(parts) + (" />" if tag in VOID else ">"))
 
     def handle_startendtag(self, tag, attrs):
+        if tag in DROP_CONTENT or tag in DROP_VOID:
+            return          # <iframe/> без содержимого: счётчик пропуска увеличивать нельзя, иначе пропадёт всё письмо
         self.handle_starttag(tag, attrs)
         if tag not in VOID and tag in TAGS and not self.skip:
             self.handle_endtag(tag)

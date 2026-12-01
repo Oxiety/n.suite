@@ -1,7 +1,7 @@
 """Конфигурация n. mail.
 
 Слои (поздний перекрывает ранний):
-  1. значения по умолчанию (под сервер northling.space);
+  1. значения по умолчанию (нейтральные: домен example.com, список пользователей пуст; укажите свои через `nmail setup`);
   2. /etc/n-mail/config.json  (или файл из NMAIL_CONFIG) — общий, им пользуется веб-часть;
   3. ~/.config/nmail/config.toml — личный, только для терминального клиента.
 """
@@ -12,31 +12,32 @@ import os
 import re
 from typing import Any, Dict
 
+PLACEHOLDER_DOMAIN = "example.com"
 SYSTEM_CONFIG = os.environ.get("NMAIL_CONFIG", "/etc/n-mail/config.json")
 USER_CONFIG = os.path.join(os.path.expanduser("~"), ".config", "nmail", "config.toml")
 
 DEFAULTS: Dict[str, Any] = {
-    "domain": "northling.space",          # адрес отправителя = <логин>@<domain>
+    "domain": PLACEHOLDER_DOMAIN,         # адрес отправителя = <логин>@<domain>; укажите свой: nmail setup
     "from_name": "",                      # необязательное «Имя» в поле От
     "imap_host": "127.0.0.1",
     "imap_port": 993,
     "imap_ssl": True,
-    "imap_verify": False,                 # сертификат выписан на mail.northling.space, а мы ходим на 127.0.0.1
+    "imap_verify": False,                 # сертификат обычно выписан на публичное имя, а подключение идёт на 127.0.0.1
     "smtp_host": "127.0.0.1",
     "smtp_port": 587,
     "smtp_starttls": True,
     "smtp_verify": False,
-    "allowed_users": ["northling"],       # кто может входить в веб-интерфейс
+    "allowed_users": [],                  # кто может входить в веб-интерфейс (логины Dovecot); задаётся в nmail setup
     "page_size": 50,
     "max_attachment_mb": 20,
     # веб
     "listen_host": "127.0.0.1",
     "listen_port": 8090,
-    "secure_cookie": True,                # за nginx с HTTPS — оставь True
+    "secure_cookie": True,                # за nginx с HTTPS оставьте True
     "session_hours": 12,
     # терминал
     "user": "",
-    "password": "",                       # лучше не хранить; если пусто — спросит при старте
+    "password": "",                       # лучше не хранить; если пусто, пароль будет запрошен при старте
     "password_file": "",
     "download_dir": "",
 }
@@ -116,6 +117,16 @@ def _apply_suite(cfg: Dict[str, Any]) -> None:
         cfg["domain"] = shared["domain"].strip()
     if isinstance(shared.get("admin"), str) and shared["admin"].strip():
         cfg["allowed_users"] = [shared["admin"].strip()]
+
+
+def is_configured(cfg: Dict[str, Any]) -> bool:
+    """Домен указан (не заглушка example.com)."""
+    d = str(cfg.get("domain", "")).strip().lower()
+    return bool(d) and d not in (PLACEHOLDER_DOMAIN, "localhost")
+
+
+NOT_CONFIGURED = ("Домен почты не настроен (сейчас example.com). Выполните «sudo nmail setup» "
+                  "или укажите domain в /etc/n-mail/config.json.")
 
 
 def load(web: bool = False) -> Dict[str, Any]:

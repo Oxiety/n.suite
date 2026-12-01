@@ -223,7 +223,7 @@ def run_view(term: Term) -> None:
         Col("Дата", lambda r: time.strftime("%d.%m.%Y %H:%M", time.localtime(r["mtime"])), 17),
         Col("Профиль", "profile", 16, color=lambda r: C.acc),
         Col("Размер", lambda r: core.human_size(r["size"]), 11, "r"),
-        Col("Сумма", lambda r: "✔ sha256" if r["has_sha"] else "—", 10, color=lambda r: C.ok if r["has_sha"] else C.dim),
+        Col("Сумма", lambda r: "✓ sha256" if r["has_sha"] else "—", 10, color=lambda r: C.ok if r["has_sha"] else C.dim),
         Col("Файл", "name", 0, color=lambda r: C.dim),
     ]
     acts = [Act("n", "Создать копию", new, needs_row=False), Act("v", "Проверить", ver),
@@ -231,7 +231,7 @@ def run_view(term: Term) -> None:
             Act("p", "Очистка", prune_all, needs_row=False)]
     def card(r):
         return (f"{r['profile']}  {time.strftime('%d.%m %H:%M', time.localtime(r['mtime']))}",
-                f"{core.human_size(r['size'])}" + (" · sha256 ✔" if r["has_sha"] else ""), C.acc)
+                f"{core.human_size(r['size'])}" + (" · sha256 ✓" if r["has_sha"] else ""), C.acc)
 
     list_view(term, "Резервные копии", cols, load, acts, on_enter=ver, sel_hint="проверить",
               empty="Копий пока нет. Нажми N, чтобы создать первую.", card=card)

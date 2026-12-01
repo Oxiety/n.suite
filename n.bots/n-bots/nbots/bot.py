@@ -1,6 +1,7 @@
 """Базовый класс бота: long polling, белый список ID, команды, колбэки, периодические задачи."""
 from __future__ import annotations
 
+import re
 import signal
 import sys
 import threading
@@ -16,6 +17,9 @@ def log(msg: str) -> None:
     print(msg, flush=True)
 
 
+_LEGACY_ICON = re.compile("[\U0001F000-\U0001FAFF\u2190-\u21FF\u2300-\u23FF\u2600-\u27BF\u2B00-\u2BFF\ufe0f]+")
+
+
 class Bot:
     id = "bot"
     title = "Бот"
@@ -25,7 +29,7 @@ class Bot:
     MENU: List[List[str]] = []                    # постоянная клавиатура: строки подписей кнопок
     BUTTONS: Dict[str, str] = {}                  # подпись кнопки -> имя метода (cmd_*), вызывается как fn(msg, "")
     PLACEHOLDER = ""                              # подсказка в поле ввода
-    WELCOME = "Выбирай кнопкой внизу 👇"
+    WELCOME = "Выберите действие кнопкой внизу"
     PHRASES: Dict[str, Phrase] = {}               # фразы бота (см. voice.py); общие берутся из voice.BASE
 
     def __init__(self, cfg: BotConfig, tg: Telegram) -> None:
@@ -71,7 +75,7 @@ class Bot:
         """Задать вопрос и запомнить, что следующее сообщение — ответ на него."""
         self.state[user] = state
         rows = list((markup or {}).get("inline_keyboard", []))
-        rows.append([{"text": "✖️ Отмена", "callback_data": "x:cancel"}])
+        rows.append([{"text": "✗ Отмена", "callback_data": "x:cancel"}])
         self.say(chat_id, prompt, {"inline_keyboard": rows})
 
     def notify_owners(self, text: str, silent: bool = False, markup: Optional[Dict[str, Any]] = None) -> None:
@@ -113,6 +117,9 @@ class Bot:
             else:
                 self.say(chat, self.v("unknown_cmd"))
             return
+        legacy = _LEGACY_ICON.sub("", text).strip() if _LEGACY_ICON.search(text) else ""
+        if legacy in self.BUTTONS:                    # старая клавиатура с иконками в подписях продолжает работать
+            text = legacy
         if text in self.BUTTONS:                      # нажата кнопка меню — сбрасывает любой незаконченный ввод
             self.state.pop(user, None)
             log(f"button {text!r} from {user}")
@@ -150,7 +157,7 @@ class Bot:
 
     # — переопределяются ботами —
     def cmd_id(self, msg: Dict[str, Any], args: str) -> None:
-        self.say(msg["chat"]["id"], f"Твой Telegram ID: <code>{msg['from']['id']}</code>")
+        self.say(msg["chat"]["id"], f"Ваш Telegram ID: <code>{msg['from']['id']}</code>")
 
     def cmd_start(self, msg: Dict[str, Any], args: str) -> None:
         self.home(msg["chat"]["id"], f"<b>{esc(self.title)}</b>\n{self.welcome()}")
@@ -192,7 +199,7 @@ class Bot:
         me = self.tg.get_me()
         log(f"{self.title}: @{me.get('username')} запущен, разрешённых ID: {len(self.cfg.allowed_ids)}")
         if not self.cfg.allowed_ids:
-            log("ВНИМАНИЕ: белый список пуст — бот отвечает только на /id. Добавь свой ID в настройках.")
+            log("ВНИМАНИЕ: белый список пуст — бот отвечает только на /id. Добавьте ID в настройках бота.")
         try:
             self.tg.set_commands(self.COMMANDS)
         except (TgError, TgNetError) as exc:

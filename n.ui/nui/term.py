@@ -181,7 +181,7 @@ def grad(text: str, c1=C.acc, c2=C.blue, bold: bool = False) -> str:
 
 if UNICODE:
     G = dict(tl="╭", tr="╮", bl="╰", br="╯", h="─", v="│", hh="━", dot="●", ring="○", arrow="›", fill="█",
-             empty="░", up="↑", down="↓", ok="✔", bad="✖", warn="▲", info="•", sel="▌", sep="·",
+             empty="░", up="↑", down="↓", ok="✓", bad="✗", warn="▲", info="•", sel="▌", sep="·",
              spin="⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏", spark="▁▂▃▄▅▆▇█", lt="←", rt="→", bullet="•", ell="…",
              part=" ▏▎▍▌▋▊▉")
 else:

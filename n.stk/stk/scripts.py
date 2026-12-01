@@ -80,7 +80,7 @@ def run_view(term: Term) -> None:
         if not confirm(term, [f"Запустить скрипт «{row['name']}» от root?", st(row["desc"], C.dim)], "Запуск", yes="Запустить", no="Отмена", default_yes=True):
             return ("info", "Отменено.")
         with term.suspended(wait=True):
-            print(st(f"▶ {row['name']}\n", C.acc, bold=True))
+            print(st(f"▸ {row['name']}\n", C.acc, bold=True))
             t0 = time.time()
             try:
                 rc = subprocess.call(["bash", row["path"]])

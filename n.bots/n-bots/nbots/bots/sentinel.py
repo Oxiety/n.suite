@@ -15,7 +15,7 @@ import time
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from ..bot import Bot
-from .. import restart_acl
+from .. import deps, restart_acl
 from ..core import run
 from ..tg import TgError, TgNetError, esc, kb
 
@@ -75,7 +75,7 @@ def read_first(path: str) -> str:
 
 def stars(score: float) -> str:
     n = max(1, min(5, int(round(score))))
-    return "★" * n + "☆" * (5 - n)
+    return "★" * n + "·" * (5 - n)
 
 
 def verdict(score: float) -> Tuple[str, str]:
@@ -83,9 +83,9 @@ def verdict(score: float) -> Tuple[str, str]:
     if score >= 5.0:
         return "Все отлично!", "Придраться не к чему — сервер в отличной форме."
     if score >= 4.0:
-        return "Минорные сбои", "По мелочи есть на что глянуть, но жить можно."
+        return "Минорные сбои", "Есть мелочи, на которые стоит взглянуть, но в целом всё работает."
     if score >= 3.0:
-        return "Умеренные сбои", "Есть над чем поработать — глянь пункты с ⚠️."
+        return "Умеренные сбои", "Есть над чем поработать — проверьте отмеченные пункты."
     if score >= 2.0:
         return "Серьезные сбои", "Тут всё серьёзно, лучше разобраться сейчас."
     return "VPS'у очень плохо", "Срочно нужна помощь: сервер еле дышит."
@@ -100,7 +100,7 @@ class Check:
 
     @property
     def icon(self) -> str:
-        return {"ok": "✅", "warn": "⚠️", "crit": "🚨"}.get(self.status, "➖")
+        return {"ok": "[ok]", "warn": "[!]", "crit": "[!!]"}.get(self.status, "[-]")
 
 
 DEFAULTS: Dict[str, Any] = {
@@ -127,49 +127,49 @@ class Sentinel(Bot):
     title = "Сторож"
     COMMANDS = [("menu", "показать кнопки"), ("status", "сводка и оценка ★"), ("more", "ещё полезное"),
                 ("settings", "настройки Сторожа"), ("id", "мой Telegram ID")]
-    MENU = [["📊 Сводка", "🚨 Тревоги"],
-            ["💾 Диски", "🧠 Память", "🔥 Нагрузка"],
-            ["⚙️ Сервисы", "🌐 Порты", "🔑 Входы"],
-            ["🧰 Ещё", "🛠 Настройки"]]
-    BUTTONS = {"📊 Сводка": "cmd_status", "💾 Диски": "cmd_disk", "🧠 Память": "cmd_mem", "🔥 Нагрузка": "cmd_top",
-               "⚙️ Сервисы": "cmd_services", "🌐 Порты": "cmd_ports", "🔑 Входы": "cmd_logins", "🚨 Тревоги": "cmd_alerts",
-               "🧰 Ещё": "cmd_more", "🛠 Настройки": "cmd_settings"}
+    MENU = [["Сводка", "Тревоги"],
+            ["Диски", "Память", "Нагрузка"],
+            ["Сервисы", "Порты", "Входы"],
+            ["Ещё", "Настройки"]]
+    BUTTONS = {"Сводка": "cmd_status", "Диски": "cmd_disk", "Память": "cmd_mem", "Нагрузка": "cmd_top",
+               "Сервисы": "cmd_services", "Порты": "cmd_ports", "Входы": "cmd_logins", "Тревоги": "cmd_alerts",
+               "Ещё": "cmd_more", "Настройки": "cmd_settings"}
     PLACEHOLDER = "Что показать?"
     tick_interval = 60
 
     PHRASES = {
-        "welcome": ["Привет! Я Сторож 🛡 Присматриваю за твоим сервером и сам напишу, если что-то пойдёт не так. "
-                    "Остальное — кнопками внизу 👇"],
-        "a.disk": ["🚨 Слушай, на диске почти не осталось места — занято {pct}%. Пора что-нибудь почистить.",
-                   "🚨 Диск забивается: уже {pct}%. Лучше разобраться, пока не стало поздно."],
-        "a.disk_ok": ["✅ С диском порядок — теперь занято {pct}%.", "✅ Фух, диск отпустило: {pct}%."],
-        "a.mem": ["🚨 Память на пределе — занято {pct}%. Что-то явно жрёт больше, чем надо.",
-                  "🚨 Оперативка почти закончилась ({pct}%). Загляни в «Нагрузку»."],
-        "a.mem_ok": ["✅ С памятью снова всё хорошо ({pct}%).", "✅ Память отпустило: {pct}%."],
-        "a.load": ["🚨 Сервер тяжело дышит: нагрузка {load} на {cpus} яд. Глянь, кто нагружает.",
-                   "🚨 Нагрузка высокая — {load} на {cpus} яд. Может, завис какой-то процесс?"],
-        "a.load_ok": ["✅ Нагрузка пришла в норму.", "✅ Отдышался: нагрузка в норме."],
-        "a.services": ["🚨 Упала служба <code>{u}</code>. Глянешь?", "🚨 Служба <code>{u}</code> не отвечает."],
-        "a.services_ok": ["✅ Служба <code>{u}</code> снова на ногах.", "✅ <code>{u}</code> поднялась."],
-        "a.net": ["🌐 Похоже, у сервера проблемы с интернетом: не достучался до {hosts}.",
-                  "🌐 Связь с внешним миром пропала (не отвечают {hosts})."],
-        "a.net_ok": ["✅ Интернет вернулся.", "✅ Связь с внешним миром восстановилась."],
-        "a.cert": ["🔐 Внимание с сертификатом: {text}", "🔐 Сертификат требует внимания: {text}"],
-        "a.cert_ok": ["✅ С сертификатами снова всё хорошо."],
-        "a.ssh_fail": ["🛑 Кто-то активно подбирает пароль по SSH: {n} неудачных попыток за 10 минут. Файрвол и fail2ban на месте?"],
-        "a.ssh_fail_ok": ["✅ Подбор по SSH затих."],
-        "a.oom": ["🧠 Ядру пришлось убивать процессы из-за нехватки памяти ({n} раз за сутки)."],
-        "a.oom_ok": ["✅ Убийств по нехватке памяти больше нет."],
-        "a.temp": ["🌡 Жарковато: {text}"], "a.temp_ok": ["✅ Температура вернулась в норму."],
-        "a.reboot": ["🔁 Серверу нужна перезагрузка (после обновлений)."], "a.reboot_ok": ["✅ Перезагрузка больше не нужна."],
-        "ssh_login": ["🔑 Вход по SSH: <b>{user}</b> с <code>{ip}</code> ({when}). Это ты?"],
-        "boot": ["🟢 Я снова на связи — VPS загрузился в {at}. Не было его {down}."],
-        "boot_crash": ["🟠 VPS загрузился в {at}, но выключение было внезапным — я не успел попрощаться. "
-                       "Последний раз видел его живым в {seen} (не было {down}). Проверь питание/провайдера и журнал."],
-        "shutdown_reboot": ["🔁 VPS уходит на перезагрузку. Вернусь, как только он поднимется."],
-        "shutdown_off": ["⏻ VPS выключается. До встречи!"],
-        "digest": ["☀️ Доброе утро! Вот что у {host}:"],
-        "nothing": ["Пока всё тихо ✨"],
+        "welcome": ["Здравствуйте! Я Сторож: слежу за сервером и сам напишу, если что-то пойдёт не так. "
+                    "Остальное доступно кнопками внизу."],
+        "a.disk": ["[!] На диске почти не осталось места: занято {pct}%. Стоит освободить место.",
+                   "[!] Диск заполняется: уже {pct}%. Лучше разобраться заранее."],
+        "a.disk_ok": ["[ok] С диском снова порядок: занято {pct}%.", "[ok] Место на диске освободилось: занято {pct}%."],
+        "a.mem": ["[!] Память почти исчерпана: занято {pct}%. Какой-то процесс потребляет больше обычного.",
+                  "[!] Оперативная память почти закончилась ({pct}%). Подробности в разделе «Нагрузка»."],
+        "a.mem_ok": ["[ok] С памятью снова всё хорошо ({pct}%).", "[ok] Память освободилась: {pct}%."],
+        "a.load": ["[!] Сервер сильно загружен: нагрузка {load} на {cpus} яд. Проверьте, какой процесс её создаёт.",
+                   "[!] Нагрузка высокая: {load} на {cpus} яд. Возможно, завис какой-то процесс."],
+        "a.load_ok": ["[ok] Нагрузка пришла в норму.", "[ok] Нагрузка снизилась до нормальной."],
+        "a.services": ["[!] Остановилась служба <code>{u}</code>. Проверьте её состояние.", "[!] Служба <code>{u}</code> не работает."],
+        "a.services_ok": ["[ok] Служба <code>{u}</code> снова работает.", "[ok] Служба <code>{u}</code> запущена."],
+        "a.net": ["Похоже, у сервера проблемы с сетью: не удалось подключиться к {hosts}.",
+                  "Связь с внешней сетью потеряна (не отвечают {hosts})."],
+        "a.net_ok": ["[ok] Соединение с интернетом восстановлено.", "[ok] Связь с внешней сетью восстановилась."],
+        "a.cert": ["Требуется внимание к сертификату: {text}", "Сертификат требует внимания: {text}"],
+        "a.cert_ok": ["[ok] С сертификатами снова всё в порядке."],
+        "a.ssh_fail": ["[!] Похоже на подбор пароля по SSH: {n} неудачных попыток за 10 минут. Проверьте файрвол и fail2ban."],
+        "a.ssh_fail_ok": ["[ok] Попытки подбора по SSH прекратились."],
+        "a.oom": ["Ядро завершало процессы из-за нехватки памяти ({n} раз за сутки)."],
+        "a.oom_ok": ["[ok] Принудительных завершений процессов из-за памяти больше нет."],
+        "a.temp": ["Повышенная температура: {text}"], "a.temp_ok": ["[ok] Температура вернулась в норму."],
+        "a.reboot": ["Серверу нужна перезагрузка (после обновлений)."], "a.reboot_ok": ["[ok] Перезагрузка больше не нужна."],
+        "ssh_login": ["Вход по SSH: <b>{user}</b> с <code>{ip}</code> ({when}). Если это были не вы, проверьте доступы."],
+        "boot": ["[ok] Я снова на связи: VPS загрузился в {at}, был недоступен {down}."],
+        "boot_crash": ["[!] VPS загрузился в {at}, но предыдущее выключение было внезапным. "
+                       "Последний раз сервер был на связи в {seen} (недоступен {down}). Проверьте питание, провайдера и журнал."],
+        "shutdown_reboot": ["VPS уходит на перезагрузку. Сообщу, когда он снова будет доступен."],
+        "shutdown_off": ["VPS выключается. До связи."],
+        "digest": ["Доброе утро! Вот что у {host}:"],
+        "nothing": ["Пока всё спокойно."],
     }
 
     def __init__(self, *a: Any, **k: Any) -> None:
@@ -389,7 +389,7 @@ class Sentinel(Bot):
     def chk_ssl(self) -> Check:
         hosts = [h.strip() for h in re.split(r"[,\s]+", str(self.pref("ssl_hosts") or "")) if h.strip()]
         if not hosts:
-            return Check("cert", "SSL", "na", "домены не заданы (🛠 Настройки)")
+            return Check("cert", "SSL", "na", "домены не заданы (см. Настройки)")
         worst, notes = 99999, []
         ctx = ssl.create_default_context()
         for h in hosts[:8]:
@@ -409,7 +409,7 @@ class Sentinel(Bot):
             return Check("cert", "SSL", "crit", "; ".join(notes), 0.8)
         if notes:
             return Check("cert", "SSL", "warn", "; ".join(notes), 0.3)
-        return Check("cert", "SSL", "ok", f"{len(hosts)} дом., ближайший истекает через {worst} дн.")
+        return Check("cert", "SSL", "ok", f"доменов: {len(hosts)}, ближайший истекает через {worst} дн.")
 
     def journal_count(self, args: List[str], pattern: str) -> Optional[int]:
         r = run(["journalctl", "-q", "--no-pager", *args], timeout=15)
@@ -426,7 +426,7 @@ class Sentinel(Bot):
             return Check("ssh_fail", "Подбор SSH", "crit", txt, 0.6)
         if n >= 30:
             return Check("ssh_fail", "Подбор SSH", "warn", txt, 0.3)
-        return Check("ssh_fail", "Подбор SSH", "ok", txt if n else "тихо")
+        return Check("ssh_fail", "Подбор SSH", "ok", txt if n else "спокойно")
 
     def chk_oom(self) -> Check:
         n = self.journal_count(["-k", "-S", "-24 hours"], r"Out of memory|oom-kill|Killed process")
@@ -460,7 +460,7 @@ class Sentinel(Bot):
         return round(max(1.0, 5.0 - sum(c.penalty for c in checks)), 1)
 
     # — сводка —
-    REFRESH = kb([[("🔄 Обновить", "st:refresh")]])
+    REFRESH = kb([[("Обновить", "st:refresh")]])
 
     def status_text(self) -> str:
         s = self.collect()
@@ -469,9 +469,9 @@ class Sentinel(Bot):
         label, phrase = verdict(sc)
         l1, l5, l15 = s["load"]
         boot = dt.datetime.now() - dt.timedelta(seconds=s["up"])
-        lines = [f"🛡 <b>{esc(socket.gethostname())}</b>",
+        lines = [f"<b>{esc(socket.gethostname())}</b>",
                  f"{stars(sc)}  <b>{sc:.1f}</b> / 5.0 — <b>{esc(label)}</b>", f"<i>{esc(phrase)}</i>", "",
-                 f"⏱ Аптайм {human_dur(s['up'])} · загружен {boot:%d.%m %H:%M}", "",
+                 f"Аптайм {human_dur(s['up'])} · загружен {boot:%d.%m %H:%M}", "",
                  f"CPU   <code>{bar(min(100, l1 / s['cpus'] * 100))}</code> {l1:.2f} · {l5:.2f} · {l15:.2f} ({s['cpus']} яд.)",
                  f"RAM   <code>{bar(s['mem_pct'])}</code> {human_size(s['mem_used'])} / {human_size(s['mem_total'])} ({s['mem_pct']:.0f}%)",
                  f"Диск  <code>{bar(s['disk_pct'])}</code> {human_size(s['disk_used'])} / {human_size(s['disk_total'])} ({s['disk_pct']:.0f}%)"]
@@ -483,10 +483,10 @@ class Sentinel(Bot):
                 lines.append(f"{c.icon} {esc(c.title)}: {esc(c.text)}")
         tops = run(["ps", "-eo", "pcpu,pmem,comm", "--sort=-pcpu", "--no-headers"]).out.splitlines()[:3]
         if tops:
-            lines += ["", "🔥 Топ процессов: " + ", ".join(f"{esc(t.split(None, 2)[2])} {t.split()[0]}%" for t in tops if len(t.split(None, 2)) == 3)]
+            lines += ["", "Топ процессов: " + ", ".join(f"{esc(t.split(None, 2)[2])} {t.split()[0]}%" for t in tops if len(t.split(None, 2)) == 3)]
         last = self.last_logins(1)
         if last:
-            lines.append("🔑 Последний вход: " + esc(last[0][:80]))
+            lines.append("Последний вход: " + esc(last[0][:80]))
         return "\n".join(lines)
 
     def cmd_status(self, msg: Dict[str, Any], args: str) -> None:
@@ -496,29 +496,29 @@ class Sentinel(Bot):
     # — остальные кнопки —
     def cmd_disk(self, msg: Dict[str, Any], args: str) -> None:
         r = run(["df", "-hT", "-x", "tmpfs", "-x", "devtmpfs", "-x", "squashfs", "-x", "overlay"])
-        self.say(msg["chat"]["id"], "💾 <b>Диски</b>\n<pre>" + esc(r.text[:3500]) + "</pre>")
+        self.say(msg["chat"]["id"], "<b>Диски</b>\n<pre>" + esc(r.text[:3500]) + "</pre>")
 
     def cmd_mem(self, msg: Dict[str, Any], args: str) -> None:
         r = run(["free", "-h"])
-        self.say(msg["chat"]["id"], "🧠 <b>Память</b>\n<pre>" + esc(r.text[:3000]) + "</pre>")
+        self.say(msg["chat"]["id"], "<b>Память</b>\n<pre>" + esc(r.text[:3000]) + "</pre>")
 
     def cmd_top(self, msg: Dict[str, Any], args: str) -> None:
         cpu = run(["ps", "-eo", "pid,pcpu,pmem,comm", "--sort=-pcpu"]).out.splitlines()[:7]
         mem = run(["ps", "-eo", "pid,pcpu,pmem,comm", "--sort=-pmem"]).out.splitlines()[1:7]
-        self.say(msg["chat"]["id"], "🔥 <b>Кто грузит процессор</b>\n<pre>" + esc("\n".join(cpu)) +
-                 "</pre>\n🧠 <b>Кто ест память</b>\n<pre>" + esc("\n".join(mem)) + "</pre>")
+        self.say(msg["chat"]["id"], "<b>Кто грузит процессор</b>\n<pre>" + esc("\n".join(cpu)) +
+                 "</pre>\n<b>Кто ест память</b>\n<pre>" + esc("\n".join(mem)) + "</pre>")
 
     def cmd_services(self, msg: Dict[str, Any], args: str) -> None:
         c = self.chk_services()
         watched = ", ".join(u.replace(".service", "") for u in self.watched_units()) or "—"
         allowed = restart_acl.load()
-        note = ("\n<i>Могу перезапустить: " + esc(", ".join(u.replace(".service", "") for u in allowed)) + "</i>") if allowed else \
-               "\n<i>Кнопки «Перезапустить» включает админ: sudo nbots sentinel allow nginx docker</i>"
+        note = ("\n<i>Можно перезапустить: " + esc(", ".join(u.replace(".service", "") for u in allowed)) + "</i>") if allowed else \
+               "\n<i>Кнопки «Перезапустить» включает администратор: sudo nbots sentinel allow nginx docker</i>"
         mk = self.restart_markup(allowed) if allowed else None
         if c.status == "ok":
-            self.say(msg["chat"]["id"], f"✅ Все службы на месте.\n<i>Слежу за: {esc(watched)}</i>" + note, mk)
+            self.say(msg["chat"]["id"], f"[ok] Все службы работают.\n<i>Слежу за: {esc(watched)}</i>" + note, mk)
         else:
-            self.say(msg["chat"]["id"], f"🚨 <b>Есть проблемы:</b> {esc(c.text)}\n<i>Слежу за: {esc(watched)}</i>" + note, mk)
+            self.say(msg["chat"]["id"], f"[!] <b>Есть проблемы:</b> {esc(c.text)}\n<i>Слежу за: {esc(watched)}</i>" + note, mk)
 
     def cmd_ports(self, msg: Dict[str, Any], args: str) -> None:
         r = run(["ss", "-tulnH"])
@@ -530,7 +530,7 @@ class Sentinel(Bot):
                 if key not in seen:
                     seen.add(key)
                     rows.append(f"{p[0]:<4} {p[4]}")
-        self.say(msg["chat"]["id"], "🌐 <b>Слушающие порты</b>\n<pre>" + esc("\n".join(rows[:40]) or "нет данных") + "</pre>")
+        self.say(msg["chat"]["id"], "<b>Слушающие порты</b>\n<pre>" + esc("\n".join(rows[:40]) or "нет данных") + "</pre>")
 
     def last_logins(self, n: int = 8) -> List[str]:
         r = run(["last", "-n", str(n + 4), "-a", "-w"])
@@ -538,24 +538,24 @@ class Sentinel(Bot):
 
     def cmd_logins(self, msg: Dict[str, Any], args: str) -> None:
         rows = self.last_logins(8)
-        self.say(msg["chat"]["id"], "🔑 <b>Последние входы</b>\n<pre>" + esc("\n".join(rows) or "нет данных") + "</pre>")
+        self.say(msg["chat"]["id"], "<b>Последние входы</b>\n<pre>" + esc("\n".join(rows) or "нет данных") + "</pre>")
 
     def cmd_alerts(self, msg: Dict[str, Any], args: str) -> None:
         on = [t for k, t in ALERTS if self.pref(k)]
         act = ", ".join(self.active) or "нет"
         self.say(msg["chat"]["id"],
-                 f"🚨 <b>Тревоги</b>\n\nПороги: диск ≥ {self.disk_limit}%, память ≥ {self.mem_limit}%, "
+                 f"[!] <b>Тревоги</b>\n\nПороги: диск ≥ {self.disk_limit}%, память ≥ {self.mem_limit}%, "
                  f"нагрузка ≥ {self.load_limit:g} на ядро.\n"
                  f"Слежу за: {esc(', '.join(on) or 'ничем (всё выключено)')}.\n"
-                 f"Сейчас горит: <b>{esc(act)}</b>\n\n<i>Всё это меняется в «🛠 Настройки».</i>")
+                 f"Сейчас горит: <b>{esc(act)}</b>\n\n<i>Всё это меняется в разделе «Настройки».</i>")
 
     # — «Ещё» —
-    MORE = kb([[("🌍 Сеть", "mo:net"), ("🔐 SSL", "mo:ssl")],
-               [("📦 Обновления", "mo:upd"), ("🌡 Железо", "mo:hw")],
-               [("🧾 Ошибки за сутки", "mo:err"), ("🧱 Ядро и OOM", "mo:oom")]])
+    MORE = kb([[("Сеть", "mo:net"), ("SSL", "mo:ssl")],
+               [("Обновления", "mo:upd"), ("Железо", "mo:hw")],
+               [("Ошибки за сутки", "mo:err"), ("Ядро и OOM", "mo:oom")]])
 
     def cmd_more(self, msg: Dict[str, Any], args: str) -> None:
-        self.say(msg["chat"]["id"], "🧰 <b>Ещё полезное</b> — выбирай:", self.MORE)
+        self.say(msg["chat"]["id"], "<b>Дополнительно</b>\nВыберите раздел:", self.MORE)
 
     def more_text(self, what: str) -> str:
         if what == "net":
@@ -569,35 +569,35 @@ class Sentinel(Bot):
                 dns = f"{(time.time() - t0) * 1000:.0f} мс"
             except OSError:
                 dns = "не работает"
-            return "🌍 <b>Сеть</b>\n<pre>" + esc("\n".join(rows + [f"{'DNS':<11} {dns}"])) + "</pre>"
+            return "<b>Сеть</b>\n<pre>" + esc("\n".join(rows + [f"{'DNS':<11} {dns}"])) + "</pre>"
         if what == "ssl":
             c = self.chk_ssl()
-            return f"🔐 <b>SSL</b>\n{c.icon} {esc(c.text)}\n<i>Домены задаются в «🛠 Настройки».</i>"
+            return f"<b>SSL</b>\n{c.icon} {esc(c.text)}\n<i>Домены задаются в разделе «Настройки».</i>"
         if what == "upd":
             n, sec = self.pending_updates()
             reb = "да, нужна" if os.path.exists("/var/run/reboot-required") else "нет"
             if n is None:
-                return "📦 <b>Обновления</b>\nНе вижу данных об обновлениях на этом сервере."
-            return f"📦 <b>Обновления</b>\nДоступно: <b>{n}</b>, из них безопасности: <b>{sec}</b>\nПерезагрузка нужна: {reb}"
+                return "<b>Обновления</b>\nДанных об обновлениях на этом сервере нет."
+            return f"<b>Обновления</b>\nДоступно: <b>{n}</b>, из них безопасности: <b>{sec}</b>\nПерезагрузка нужна: {reb}"
         if what == "hw":
             osr = dict(re.findall(r'^(\w+)="?([^"\n]*)"?$', read_first("/etc/os-release"), flags=re.M))
             cpu = next((ln.split(":", 1)[1].strip() for ln in read_first("/proc/cpuinfo").splitlines() if ln.startswith("model name")), "?")
             virt = run(["systemd-detect-virt"]).out.strip() or "?"
             t = self.temperature()
-            return ("🌡 <b>Железо</b>\n<pre>" + esc("\n".join([
+            return ("<b>Железо</b>\n<pre>" + esc("\n".join([
                 f"ОС      {osr.get('PRETTY_NAME', '?')}", f"Ядро    {os.uname().release}", f"CPU     {cpu} ×{os.cpu_count()}",
                 f"Виртуал {virt}", f"Темп.   {f'{t:.0f} °C' if t is not None else 'нет датчиков'}",
                 f"Аптайм  {human_dur(uptime_s())}"])) + "</pre>")
         if what == "err":
             r = run(["journalctl", "-q", "--no-pager", "-p", "err", "-S", "-24 hours", "-n", "15", "-o", "short"], timeout=15)
-            return "🧾 <b>Ошибки за сутки</b>\n<pre>" + esc((r.out or "тишина — ошибок нет")[-3300:]) + "</pre>"
+            return "<b>Ошибки за сутки</b>\n<pre>" + esc((r.out or "ошибок нет")[-3300:]) + "</pre>"
         c = self.chk_oom()
-        return f"🧱 <b>Ядро и OOM</b>\n{c.icon} {esc(c.text)}"
+        return f"<b>Ядро и OOM</b>\n{c.icon} {esc(c.text)}"
 
     # — настройки в чате —
     def settings_view(self) -> Tuple[str, Dict[str, Any]]:
         def mark(v: Any) -> str:
-            return "✅" if v else "⬜"
+            return "[x]" if v else "[ ]"
         rows: List[List[Tuple[str, str]]] = []
         for k, t in TOGGLES:
             rows.append([(f"{mark(self.pref(k))} {t}", f"sg:t:{k}")])
@@ -605,20 +605,20 @@ class Sentinel(Bot):
         rows.append([(f"{mark(self.pref(k))} {t}", f"sg:t:{k}") for k, t in ALERTS[3:6]])
         rows.append([(f"{mark(self.pref(k))} {t}", f"sg:t:{k}") for k, t in ALERTS[6:9]])
         rows.append([(f"{mark(self.pref(ALERTS[9][0]))} {ALERTS[9][1]}", f"sg:t:{ALERTS[9][0]}")])
-        rows.append([(f"Диск ≥ {self.disk_limit}%", "sg:noop"), ("➖", "sg:n:disk:-5"), ("➕", "sg:n:disk:5")])
-        rows.append([(f"Память ≥ {self.mem_limit}%", "sg:noop"), ("➖", "sg:n:mem:-5"), ("➕", "sg:n:mem:5")])
-        rows.append([(f"Нагрузка ≥ {self.load_limit:g}/яд.", "sg:noop"), ("➖", "sg:n:load:-0.5"), ("➕", "sg:n:load:0.5")])
+        rows.append([(f"Диск ≥ {self.disk_limit}%", "sg:noop"), ("-", "sg:n:disk:-5"), ("+", "sg:n:disk:5")])
+        rows.append([(f"Память ≥ {self.mem_limit}%", "sg:noop"), ("-", "sg:n:mem:-5"), ("+", "sg:n:mem:5")])
+        rows.append([(f"Нагрузка ≥ {self.load_limit:g}/яд.", "sg:noop"), ("-", "sg:n:load:-0.5"), ("+", "sg:n:load:0.5")])
         qf, qt = QUIET_PRESETS[int(self.pref("quiet_idx")) % len(QUIET_PRESETS)]
-        rows.append([(f"🌙 Тихие часы: {'%02d–%02d' % (qf, qt) if self.pref('quiet') else 'выкл'}", "sg:quiet"),
-                     ("🔀 Другие", "sg:qcycle")])
-        rows.append([(f"📰 Утренняя сводка: {('в %02d:00' % int(self.pref('digest_hour'))) if self.pref('digest') else 'выкл'}", "sg:digest"),
-                     ("➖ч", "sg:dh:-1"), ("➕ч", "sg:dh:1")])
-        rows.append([(f"🔁 Повтор тревоги: каждые {int(self.pref('repeat_h'))} ч", "sg:repeat")])
-        rows.append([("🔐 Домены для SSL", "sg:txt:ssl_hosts"), ("⚙️ Следить за службами", "sg:txt:watch")])
-        rows.append([("✖️ Закрыть", "sg:close")])
+        rows.append([(f"Тихие часы: {'%02d–%02d' % (qf, qt) if self.pref('quiet') else 'выкл'}", "sg:quiet"),
+                     ("Другой интервал", "sg:qcycle")])
+        rows.append([(f"Утренняя сводка: {('в %02d:00' % int(self.pref('digest_hour'))) if self.pref('digest') else 'выкл'}", "sg:digest"),
+                     ("-1 ч", "sg:dh:-1"), ("+1 ч", "sg:dh:1")])
+        rows.append([(f"Повтор тревоги: каждые {int(self.pref('repeat_h'))} ч", "sg:repeat")])
+        rows.append([("Домены для SSL", "sg:txt:ssl_hosts"), ("Следить за службами", "sg:txt:watch")])
+        rows.append([("✗ Закрыть", "sg:close")])
         ssl_h = esc(str(self.pref("ssl_hosts") or "—"))
         watch = esc(str(self.pref("watch") or "авто"))
-        text = (f"🛠 <b>Настройки Сторожа</b>\nНажимай — применяется сразу.\n\n"
+        text = (f"<b>Настройки Сторожа</b>\nИзменения применяются сразу.\n\n"
                 f"SSL-домены: <code>{ssl_h}</code>\nСлужбы под присмотром: <code>{watch}</code>")
         return text, kb(rows)
 
@@ -641,7 +641,7 @@ class Sentinel(Bot):
             self.prefs.set(st["step"], val)
             self.state.pop(user, None)
             self.slow_ts = 0                                   # перепроверить с новыми настройками
-            self.say(chat, "Готово, запомнил ✅")
+            self.say(chat, "Сохранено.")
             self.cmd_settings(msg, "")
             return
         self.state.pop(user, None)
@@ -652,7 +652,7 @@ class Sentinel(Bot):
         if data == "st:refresh":
             try:
                 self.tg.edit_message(chat, mid, self.status_text(), self.REFRESH)
-                self.tg.answer_callback(cb["id"], "Обновил")
+                self.tg.answer_callback(cb["id"], "Обновлено")
             except TgError:                       # текст не изменился — Telegram ругается, это нормально
                 self.tg.answer_callback(cb["id"], "Без изменений")
             except TgNetError:
@@ -689,14 +689,14 @@ class Sentinel(Bot):
             cur = int(self.pref("repeat_h"))
             self.prefs.set("repeat_h", REPEATS[(REPEATS.index(cur) + 1) % len(REPEATS)] if cur in REPEATS else 6)
         elif p[0] == "txt" and p[1] in ("ssl_hosts", "watch"):
-            hint = ("Пришли домены через запятую, например: <code>example.com, mail.example.com</code>\n«-» — очистить."
+            hint = ("Отправьте домены через запятую, например: <code>example.com, mail.example.com</code>\nЧтобы очистить список, отправьте «-»."
                     if p[1] == "ssl_hosts" else
-                    "Пришли имена служб через запятую, например: <code>nginx, docker, n-mail</code>\n«авто» — подобрать самому.")
+                    "Отправьте имена служб через запятую, например: <code>nginx, docker, n-mail</code>\nЧтобы подобрать автоматически, отправьте «авто».")
             self.ask(chat, user, hint, step=p[1])
             return
         elif p[0] == "close":
             try:
-                self.tg.edit_message(chat, mid, "Настройки сохранены ✅", kb([]))
+                self.tg.edit_message(chat, mid, "Настройки сохранены.", kb([]))
             except TgError:
                 pass
             return
@@ -718,28 +718,30 @@ class Sentinel(Bot):
         return unit in restart_acl.load()
 
     def restart_markup(self, units: List[str]) -> Optional[Dict[str, Any]]:
-        rows = [[(f"🔄 Перезапустить {u.replace('.service', '')}", "sr:" + u)] for u in units if self.restartable(u)][:4]
+        rows = [[(f"Перезапустить {u.replace('.service', '')}", "sr:" + u)] for u in units if self.restartable(u)][:4]
         return kb(rows) if rows else None
 
     def do_restart(self, chat: int, unit: str) -> None:
         if not self.restartable(unit):
-            self.say(chat, "Эту службу мне перезапускать не разрешено. Разрешить может только админ: <code>sudo nbots sentinel allow …</code>")
+            self.say(chat, "Перезапуск этой службы не разрешён. Разрешить его может администратор сервера командой <code>sudo nbots sentinel allow имя_службы</code>.")
             return
         hist = [t for t in self.restarts.get(unit, []) if time.time() - t < 600]
         if len(hist) >= 3:
-            self.say(chat, f"Я уже трижды перезапускал <code>{esc(unit)}</code> за 10 минут — дальше нет смысла. Нужно смотреть журнал.")
+            self.say(chat, f"Служба <code>{esc(unit)}</code> уже трижды перезапускалась за 10 минут. Повторять нет смысла: изучите журнал.")
             return
         self.restarts[unit] = hist + [time.time()]
-        self.say(chat, f"🔄 Перезапускаю <code>{esc(unit)}</code>…")
+        self.say(chat, f"Перезапускаю <code>{esc(unit)}</code>, подождите.")
         r = run(["systemctl", "restart", unit], timeout=60)
         time.sleep(2)
         ok = r.ok and self.unit_active(unit)
         print(f"restart {unit}: {'ok' if ok else 'fail'}", flush=True)
         if ok:
-            self.say(chat, f"✅ <code>{esc(unit)}</code> снова работает.")
+            self.say(chat, f"[ok] <code>{esc(unit)}</code> снова работает.")
         else:
             tail = run(["journalctl", "-q", "--no-pager", "-u", unit, "-n", "6", "-o", "cat"], timeout=15).out
-            self.say(chat, f"❌ <code>{esc(unit)}</code> не поднялась. {esc((r.err or '').strip()[:150])}\n<pre>{esc(tail[-600:] or 'журнал пуст')}</pre>")
+            self.say(chat, f"[x] <code>{esc(unit)}</code> не запустилась. {esc((r.err or '').strip()[:150])}\n<pre>{esc(tail[-600:] or 'журнал пуст')}</pre>")
+            if "authori" in (r.err or "").lower() and not deps.has_polkit():
+                self.say(chat, esc(deps.need("polkit")))
 
     def raise_alert(self, key: str, text: str) -> None:
         now = time.time()

@@ -7,6 +7,7 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 from typing import Any, Dict, List, Optional, Sequence
 
 ROOT = os.environ.get("NBOTS_ROOT", "").rstrip("/")
@@ -39,7 +40,7 @@ def save_global(cfg: Dict[str, Any]) -> None:
 
 def atomic_write(path: str, content: str, mode: int = 0o644, group: Optional[str] = None) -> None:
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    tmp = f"{path}.tmp-{os.getpid()}"
+    tmp = f"{path}.tmp-{os.getpid()}-{threading.get_ident()}"
     try:
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
@@ -49,8 +50,10 @@ def atomic_write(path: str, content: str, mode: int = 0o644, group: Optional[str
         if group:
             try:
                 shutil.chown(tmp, user="root", group=group)
-            except (LookupError, PermissionError, OSError):
-                pass
+            except (LookupError, PermissionError, OSError) as exc:
+                if os.geteuid() == 0:                 # от root это не должно срываться: служба не сможет прочитать файл
+                    sys.stderr.write(f"Предупреждение: не удалось выдать группу {group} файлу {path} ({exc}). "
+                                     f"Служба {SERVICE_USER} не сможет его прочитать; повторите установку n.bots.\n")
         os.chmod(tmp, mode)
         os.replace(tmp, path)
     finally:
@@ -81,7 +84,8 @@ class BotConfig:
         return [int(x) for x in self.data.get("allowed_ids", []) if str(x).lstrip("-").isdigit()]
 
     def opt(self, name: str, default: Any = None) -> Any:
-        v = self.data.get("options", {}).get(name, default)
+        opts = self.data.get("options")
+        v = opts.get(name, default) if isinstance(opts, dict) else default
         return default if v in (None, "") else v
 
     @property
@@ -93,7 +97,8 @@ class BotConfig:
         c = cls(bot_id)
         try:
             with open(c.path, encoding="utf-8") as fh:
-                c.data = json.load(fh)
+                d = json.load(fh)
+            c.data = d if isinstance(d, dict) else {}
         except (OSError, ValueError):
             c.data = {}
         return c
@@ -131,6 +136,7 @@ class Prefs:
         self.path = os.path.join(state_dir(bot_id), "prefs.json")
         self.defaults = dict(defaults or {})
         self.data: Dict[str, Any] = {}
+        self._lock = threading.Lock()
         try:
             with open(self.path, encoding="utf-8") as fh:
                 d = json.load(fh)
@@ -144,8 +150,9 @@ class Prefs:
         return self.defaults.get(key, default)
 
     def set(self, key: str, value: Any) -> None:
-        self.data[key] = value
-        self.save()
+        with self._lock:
+            self.data[key] = value
+            self.save()
 
     def save(self) -> None:
         atomic_write(self.path, json.dumps(self.data, ensure_ascii=False, indent=2) + "\n", 0o600)
@@ -182,6 +189,34 @@ class Result:
         return (self.out + ("\n" if self.out and self.err else "") + self.err).strip()
 
 
+def system_tz_name() -> str:
+    """Часовой пояс системы (TZ, /etc/timezone, /etc/localtime). Не определился или неизвестен — UTC."""
+    from zoneinfo import ZoneInfo
+    cands: List[str] = []
+    env = os.environ.get("TZ", "").lstrip(":").strip()
+    if env:
+        cands.append(env)
+    try:
+        with open(P("/etc/timezone"), encoding="utf-8") as fh:
+            cands.append(fh.read().strip())
+    except OSError:
+        pass
+    try:
+        real = os.path.realpath(P("/etc/localtime"))
+        if "zoneinfo/" in real:
+            cands.append(real.split("zoneinfo/", 1)[1])
+    except OSError:
+        pass
+    for name in cands:
+        if name and name.upper() != "LOCAL":
+            try:
+                ZoneInfo(name)
+                return name
+            except Exception:  # noqa: BLE001
+                continue
+    return "UTC"
+
+
 def have(cmd: str) -> bool:
     return shutil.which(cmd) is not None
 
@@ -194,7 +229,8 @@ def ensure_root(argv: List[str]) -> None:
     if is_root() or os.environ.get("NBOTS_NO_SUDO") == "1":
         return
     if not have("sudo"):
-        sys.stderr.write("Нужны права root, а sudo не найден.\n")
+        sys.stderr.write("Нужны права root, а sudo не найден. Установите его: apt install sudo (от имени root) "
+                         "или запустите команду из-под root.\n")
         sys.exit(1)
     keep = ["TERM", "COLORTERM", "LANG", "LC_ALL", "LC_CTYPE", "EDITOR", "VISUAL", "NO_COLOR", "STK_ASCII",
             "STK_TRUECOLOR", "STK_MODE", "NBOTS_ROOT"]

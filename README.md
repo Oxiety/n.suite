@@ -112,7 +112,7 @@ Installs next to VPS STK 1 and does not touch it.
 | **Logs** | services, nginx, system errors, live follow (`f`) |
 | **Docker** | containers, logs, compose projects |
 | **Backups** | profiles, sha256, archive check, extract into a sandbox, prune old ones |
-| **Permissions** | for people who never learned `chmod`: a **tree of directories** to pick any folder or file (or type the path), rights explained as a house — 🏠 owner / 👥 family (group) / 🌍 guests × 👀 look · ✏️ change · 🚪 enter/run. Give a person access (via ACL, without changing the owner), presets («only me», «everyone reads»), a 3×3 checkbox table, change owner, check what a user can *really* do (including a parent folder that blocks the way). Shows a preview with the exact commands, protects system directories, **undo** for the last 20 changes |
+| **Permissions** | for people who never learned `chmod`: a **tree of directories** to pick any folder or file (or type the path), rights explained as a house — owner / family (group) / guests × look · change · enter/run. Give a person access (via ACL, without changing the owner), presets («only me», «everyone reads»), a 3×3 checkbox table, change owner, check what a user can *really* do (including a parent folder that blocks the way). Shows a preview with the exact commands, protects system directories, **undo** for the last 20 changes |
 | **Firewall** | ufw rules, quick open of 80/443, on/off; **SSH self-lockout protection** |
 | **Updates** | `apt upgrade` with confirmation and your own app updaters; **never reboots by itself** |
 | **My scripts** | your own `.sh` files inside STK: create, edit, run |
@@ -191,8 +191,8 @@ on any failure; the setting lives in `sshd_config.d/00-stk-no-password.conf`, so
 
 **Permissions.** Menu → Permissions (`P`) or `stk perms [PATH]`; `stk perms --show PATH` prints the explanation as plain text.
 Move through the tree (`→` expand, `←` collapse, `/` type a path, `H` hidden files), press Enter on any folder or file. Rights are
-described as a house: the folder is a room, the file is a thing in it; the 🏠 owner, 👥 family (the group) and 🌍 guests can each be
-allowed to 👀 look, ✏️ change, 🚪 enter (a folder) or run (a file). Actions: **give a person access** (ACL: read / change / full,
+described as a house: the folder is a room, the file is a thing in it; the owner, family (the group) and guests can each be
+allowed to look, change, enter (a folder) or run (a file). Actions: **give a person access** (ACL: read / change / full,
 the owner stays untouched, new files inherit it; needs `sudo apt install acl`), **ready presets** (only me · me and the family ·
 everyone reads · everyone can do everything — with a warning), a **3×3 checkbox table**, **change owner/group**, **take access back**,
 **check access** — a real test as that user that also finds a *parent* folder blocking the way (the classic "I gave rights but
@@ -241,7 +241,7 @@ nmail send -t TO -s SUBJECT [-a FILE] < body.txt     for scripts and cron
 | `Enter` | open full screen (`R` reply, `A` attachments) |
 | `N` / `R` / `Shift+R` | new / reply / reply all (text in `$EDITOR`) |
 | `D` | delete (to Trash; from Trash — permanently, with confirmation) |
-| `M` / `S` | read↔unread / spam↔back |
+| `M` / `S` | read/unread / spam/back |
 | `A` / `U` / `Q` | save attachments / refresh / quit |
 
 The password is asked at startup, or set `password_file` (chmod 600) in `~/.config/nmail/config.toml`
@@ -284,13 +284,13 @@ served; everyone else gets an answer only to `/id`.
 
 | Bot | What it does |
 |---|---|
-| **Sentinel** | A Swiss-army knife for the VPS. 📊 Summary shows load, RAM, disk, swap, services, network, SSL, SSH brute-force, OOM, updates, temperature — and turns the checkmarks into a **health score from 1.0 to 5.0 ★** (*Все отлично!* · *Минорные сбои* · *Умеренные сбои* · *Серьезные сбои* · *VPS'у очень плохо*). Sends alerts, **notifications when the VPS boots or shuts down** (reboot vs. power-off; a crash is detected too), new SSH logins, optional quiet hours and a morning digest. 🛠 Settings (in the chat): every alert toggle, thresholds ➖/➕, SSL domains, watched services. 🧰 More: network, SSL, updates, hardware, errors, OOM. Read-only, except for a ♻️ Restart button for services the root admin explicitly allowed (`sudo nbots sentinel allow nginx docker`, enforced by a polkit rule). |
-| **Notes** | Send text, files, photos or voice — it is saved. "напомни завтра в 9 …", "через 2 часа", "каждый понедельник" sets a reminder with ✅ / ⏰ snooze buttons. Tags, search, export. |
-| **n.music** | 🖼 Cover (max-size album art via Apple/iTunes Search, no key) · 📝 Lyrics (links to Genius/Google, a short snippet via Musixmatch if you set a key) · 🎧 Audio (YouTube search → native m4a, cached) · 🎀 uwu mode. Just type a title and the bot asks what to do with it; a YouTube link works directly. |
-| **northling.space** | An everyday tool for a static site stored in GitHub: 🎨 Art · 📷 Photo · 🎵 Music · ✏️ Edit · ⚙️ Status — or just send a picture. Details below. |
+| **Sentinel** | A Swiss-army knife for the VPS. Summary shows load, RAM, disk, swap, services, network, SSL, SSH brute-force, OOM, updates, temperature — and turns the checkmarks into a **health score from 1.0 to 5.0 ★** (*Все отлично!* · *Минорные сбои* · *Умеренные сбои* · *Серьезные сбои* · *VPS'у очень плохо*). Sends alerts, **notifications when the VPS boots or shuts down** (reboot vs. power-off; a crash is detected too), new SSH logins, optional quiet hours and a morning digest. Settings (in the chat): every alert toggle, thresholds/, SSL domains, watched services. More: network, SSL, updates, hardware, errors, OOM. Read-only, except for a Restart button for services the root admin explicitly allowed (`sudo nbots sentinel allow nginx docker`, enforced by a polkit rule). |
+| **Notes** | Send text, files, photos or voice — it is saved. "напомни завтра в 9 …", "через 2 часа", "каждый понедельник" sets a reminder with / snooze buttons. Tags, search, export. |
+| **n.music** | Cover (max-size album art via Apple/iTunes Search, no key) · Lyrics (links to Genius/Google, a short snippet via Musixmatch if you set a key) · Audio (YouTube search → native m4a, cached) · uwu mode. Just type a title and the bot asks what to do with it; a YouTube link works directly. |
+| **northling.space** | An everyday tool for a static site stored in GitHub: Art · Photo · Music · Edit · Status — or just send a picture. Details below. |
 
 All bots talk to you like a person ("ты", warm, no dry robot phrases) and still do their job. n.music has a switchable
-**uwu mode** (`/uwu`, the 🎀 button, or option `uwu = yes`): when on, it speaks very cutely (`:3`, `>:3`, `UwU`…) and "loves you as a user".
+**uwu mode** (`/uwu`, the button, or option `uwu = yes`): when on, it speaks very cutely (`:3`, `>:3`, `UwU`…) and "loves you as a user".
 Code blocks, links and numbers are never touched by the mode.
 
 ### Setup
@@ -324,12 +324,12 @@ headings included — is impossible by design (the path allow-list is in the cod
 (image + JSON together), so a host such as Vercel rebuilds once. If someone commits in parallel, the bot re-reads the data
 and retries, so other edits are never overwritten.
 
-- **🎨 Art / 📷 Photo:** picture → title → description → date (a "Today" button; `28.11`, `28.11.2026`, "yesterday" also
+- **Art / Photo:** picture → title → description → date (a "Today" button; `28.11`, `28.11.2026`, "yesterday" also
   work) → preview card → **Upload**. Every step can be skipped. Send the picture *as a file* (paperclip → File) to avoid
   Telegram compression. HEIC is rejected (browsers cannot show it).
-- **🎵 Music:** artist → album (or create one: title, year, cover) → tracks as lines `Title | https://audio.host/…`. A bare
+- **Music:** artist → album (or create one: title, year, cover) → tracks as lines `Title | https://audio.host/…`. A bare
   link makes the bot ask for the title. A picture sent at that moment becomes the album cover. Duplicate links are skipped.
-- **✏️ Edit:** latest arts/photos → edit title, description, date, place, caption, or delete the entry (the image file stays
+- **Edit:** latest arts/photos → edit title, description, date, place, caption, or delete the entry (the image file stays
   in the repo). Send `-` to clear a field.
 - A picture sent without pressing a button asks where to put it.
 - With Pillow installed, pictures over 2400 px are downscaled; without it they are uploaded as-is.
@@ -439,7 +439,7 @@ drift is caught immediately. Every change ships with a changelog entry and a ver
 | `nsuite update` does nothing | The change is not on `main` yet, or the program's version number was not bumped. |
 | A bot does not answer | `sudo nbots logs ID`; is your Telegram ID in the allow-list (send `/id`)? Is the token valid (a 401 stops the bot)? |
 | Site bot says "Write: NO" | The GitHub token lacks **Contents: Read and write** for the site repository. |
-| Uploaded art is not on the site | Wait for the rebuild (a couple of minutes); check `⚙️ Status` and the commit link the bot sent. |
+| Uploaded art is not on the site | Wait for the rebuild (a couple of minutes); check `Status` and the commit link the bot sent. |
 | "yt-dlp is not installed" | See [n.music audio](#nmusic-audio); upgrade yt-dlp if YouTube changed. |
 | Telegram unreachable from the server | Configure a proxy with `sudo nbots proxy`. |
 | Web mail login fails | `journalctl -u n-mail -f`; the user must be in `allowed_users`; after a service restart everyone logs in again. |
@@ -545,7 +545,7 @@ curl -fsSL https://raw.githubusercontent.com/Oxiety/n.suite/main/get.sh | sudo b
 | **Журналы** | службы, nginx, системные ошибки, режим слежения онлайн (`f`) |
 | **Docker** | контейнеры, логи, compose-проекты |
 | **Резервные копии** | профили, sha256, проверка архива, распаковка в «песочницу», очистка старых |
-| **Права** | для тех, кто не учил `chmod`: **дерево каталогов** — выбери любую папку или файл (или впиши путь); права объяснены как дом: 🏠 хозяин / 👥 семья (группа) / 🌍 гости × 👀 смотреть · ✏️ менять · 🚪 входить/запускать. Дать человеку доступ (ACL, хозяин не меняется), готовые режимы, таблица галочек, смена хозяина, проверка «что человек реально может» (в том числе родительская папка, которая не пускает). Предпросмотр с точными командами, защита системных каталогов, **откат** последних 20 изменений |
+| **Права** | для тех, кто не учил `chmod`: **дерево каталогов** — выбери любую папку или файл (или впиши путь); права объяснены как дом: хозяин / семья (группа) / гости × смотреть · менять · входить/запускать. Дать человеку доступ (ACL, хозяин не меняется), готовые режимы, таблица галочек, смена хозяина, проверка «что человек реально может» (в том числе родительская папка, которая не пускает). Предпросмотр с точными командами, защита системных каталогов, **откат** последних 20 изменений |
 | **Файрвол** | ufw: правила, быстрое открытие 80/443, вкл/выкл; **защита SSH от самоблокировки** |
 | **Обновления** | `apt upgrade` с подтверждением, свои обновлялки приложений; **перезагрузку сам не делает** |
 | **Мои скрипты** | свои `.sh` внутри STK: создать, править, запускать |
@@ -624,8 +624,8 @@ sshd принял конфиг (`sshd -t`, проверка результата
 
 **Права.** Меню → Права на папки (`P`) или `stk perms [ПУТЬ]`; `stk perms --show ПУТЬ` печатает объяснение обычным текстом.
 Двигайся по дереву (`→` раскрыть, `←` свернуть, `/` ввести путь, `H` скрытые файлы), нажми Enter на любой папке или файле.
-Права описаны как дом: папка — комната, файл — вещь в ней; 🏠 хозяину, 👥 семье (группе) и 🌍 гостям можно разрешить 👀 смотреть,
-✏️ менять, 🚪 входить (в папку) или запускать (файл). Действия: **дать доступ человеку** (ACL: смотреть / менять / полный, хозяин не
+Права описаны как дом: папка — комната, файл — вещь в ней; хозяину, семье (группе) и гостям можно разрешить смотреть,
+менять, входить (в папку) или запускать (файл). Действия: **дать доступ человеку** (ACL: смотреть / менять / полный, хозяин не
 меняется, новые файлы наследуют доступ; нужен `sudo apt install acl`), **готовые режимы** (только я · я и семья · все смотрят · все
 могут всё — с предупреждением), **таблица галочек 3×3**, **сменить хозяина/группу**, **забрать доступ**, **проверить доступ** —
 настоящая проверка от имени человека, которая находит и *родительскую* папку, мешающую пройти (классика «права выдал, а пишет
@@ -675,7 +675,7 @@ nmail send -t КОМУ -s ТЕМА [-a ФАЙЛ] < текст.txt     для с�
 | `Enter` | открыть письмо на весь экран (`R` ответить, `A` вложения) |
 | `N` / `R` / `Shift+R` | новое / ответить / ответить всем (текст — в `$EDITOR`) |
 | `D` | удалить (в корзину; из корзины — навсегда, с подтверждением) |
-| `M` / `S` | прочитано↔непрочитано / в спам↔назад |
+| `M` / `S` | прочитано/непрочитано / в спам/назад |
 | `A` / `U` / `Q` | сохранить вложения / обновить / выход |
 
 Пароль спрашивается при старте; либо `password_file` (chmod 600) в `~/.config/nmail/config.toml`
@@ -716,13 +716,13 @@ nmail send -t КОМУ -s ТЕМА [-a ФАЙЛ] < текст.txt     для с�
 
 | Бот | Что делает |
 |---|---|
-| **Сторож** | Швейцарский нож для VPS. 📊 Сводка показывает нагрузку, RAM, диск, swap, службы, сеть, SSL, подбор SSH, OOM, обновления, температуру — и по галочкам строит **оценку здоровья от 1.0 до 5.0 ★** (*Все отлично!* · *Минорные сбои* · *Умеренные сбои* · *Серьезные сбои* · *VPS'у очень плохо*). Шлёт тревоги, **уведомления о включении и выключении VPS** (перезагрузка или выключение; внезапный сбой тоже заметит), о новых SSH-входах, есть тихие часы и утренняя сводка. 🛠 Настройки (прямо в чате): каждая тревога, пороги ➖/➕, SSL-домены, какие службы отслеживать. 🧰 Ещё: сеть, SSL, обновления, железо, ошибки, OOM. Только читает; единственное исключение — кнопка 🔄 для служб, которые ты разрешил сам (`sudo nbots sentinel allow nginx docker`, держится на правиле polkit). |
-| **Заметки** | Пиши, пересылай, кидай фото/файлы/голосовые — всё сохраняется. «напомни завтра в 9 …», «через 2 часа», «каждый понедельник» — придёт напоминание с кнопками ✅ / ⏰ отложить. Теги, поиск, экспорт. |
-| **n.music** | 🖼 Обложка (максимальный размер, Apple/iTunes Search, ключ не нужен) · 📝 Текст (ссылки на Genius/Google, короткий фрагмент через Musixmatch, если задан ключ) · 🎧 Аудио (поиск на YouTube → родной m4a, с кэшем) · 🎀 uwu-режим. Можно просто написать название — бот спросит, что с ним сделать; ссылку на YouTube можно кинуть сразу. |
-| **northling.space** | Ежедневная тулза для статического сайта в GitHub: 🎨 Арт · 📷 Фотка · 🎵 Музыка · ✏️ Править · ⚙️ Статус — или просто кинь картинку. Подробно ниже. |
+| **Сторож** | Швейцарский нож для VPS. Сводка показывает нагрузку, RAM, диск, swap, службы, сеть, SSL, подбор SSH, OOM, обновления, температуру — и по галочкам строит **оценку здоровья от 1.0 до 5.0 ★** (*Все отлично!* · *Минорные сбои* · *Умеренные сбои* · *Серьезные сбои* · *VPS'у очень плохо*). Шлёт тревоги, **уведомления о включении и выключении VPS** (перезагрузка или выключение; внезапный сбой тоже заметит), о новых SSH-входах, есть тихие часы и утренняя сводка. Настройки (прямо в чате): каждая тревога, пороги/, SSL-домены, какие службы отслеживать. Ещё: сеть, SSL, обновления, железо, ошибки, OOM. Только читает; единственное исключение — кнопка для служб, которые ты разрешил сам (`sudo nbots sentinel allow nginx docker`, держится на правиле polkit). |
+| **Заметки** | Пиши, пересылай, кидай фото/файлы/голосовые — всё сохраняется. «напомни завтра в 9 …», «через 2 часа», «каждый понедельник» — придёт напоминание с кнопками / отложить. Теги, поиск, экспорт. |
+| **n.music** | Обложка (максимальный размер, Apple/iTunes Search, ключ не нужен) · Текст (ссылки на Genius/Google, короткий фрагмент через Musixmatch, если задан ключ) · Аудио (поиск на YouTube → родной m4a, с кэшем) · uwu-режим. Можно просто написать название — бот спросит, что с ним сделать; ссылку на YouTube можно кинуть сразу. |
+| **northling.space** | Ежедневная тулза для статического сайта в GitHub: Арт · Фотка · Музыка · Править · Статус — или просто кинь картинку. Подробно ниже. |
 
 Все боты говорят с тобой как человек («на ты», тепло, без сухих роботских фраз) и при этом исправно делают свою работу.
-У n.music есть переключаемый **uwu-режим** (`/uwu`, кнопка 🎀 или параметр `uwu = yes`): когда он включён, бот говорит очень мило
+У n.music есть переключаемый **uwu-режим** (`/uwu`, кнопка или параметр `uwu = yes`): когда он включён, бот говорит очень мило
 (`:3`, `>:3`, `UwU`…) и «любит тебя как пользователя». Код, ссылки и числа режим не трогает.
 
 ### Настройка
@@ -756,12 +756,12 @@ systemd, журнал): **кнопки и ответы** (без кода — п
 JSON вместе), поэтому хостинг вроде Vercel пересобирает сайт один раз. Если кто-то закоммитил параллельно, бот перечитывает
 данные и повторяет — чужие правки не затираются.
 
-- **🎨 Арт / 📷 Фотка:** картинка → название → описание → дата (кнопка «Сегодня»; подойдут и `28.11`, `28.11.2026`, «вчера») →
+- **Арт / Фотка:** картинка → название → описание → дата (кнопка «Сегодня»; подойдут и `28.11`, `28.11.2026`, «вчера») →
   карточка → **Залить**. Любой шаг можно пропустить. Лучше слать «как файл» (скрепка → Файл): фото Telegram сжимает. HEIC не
   берётся — браузеры его не показывают.
-- **🎵 Музыка:** исполнитель → альбом (или новый: название, год, обложка) → треки строками `Название | https://audio.host/…`.
+- **Музыка:** исполнитель → альбом (или новый: название, год, обложка) → треки строками `Название | https://audio.host/…`.
   Просто ссылка — бот спросит название. Картинка, присланная в этот момент, станет обложкой альбома. Дубли по ссылке пропускаются.
-- **✏️ Править:** последние арты/фотки → название, описание, дата, место, подпись; удаление пункта (файл картинки остаётся в
+- **Править:** последние арты/фотки → название, описание, дата, место, подпись; удаление пункта (файл картинки остаётся в
   репозитории). `-` очищает поле.
 - Картинка, присланная без кнопки, спросит, куда её положить.
 - Если установлен Pillow, картинки больше 2400 px ужимаются; без него заливаются как есть.
@@ -872,7 +872,7 @@ for d in n.ui n.proxy n.core n.stk n.mail n.bots; do (cd $d && [ -d tests ] && p
 | `nsuite update` ничего не делает | Изменения ещё не в `main` или не повышен номер версии программы. |
 | Бот не отвечает | `sudo nbots logs ID`; есть ли твой Telegram ID в белом списке (напиши `/id`)? Токен жив (ошибка 401 останавливает бота)? |
 | Бот сайта пишет «Запись: НЕТ» | У GitHub-токена нет **Contents: Read and write** на репозиторий сайта. |
-| Залитого арта нет на сайте | Подожди пересборку (пара минут); глянь `⚙️ Статус` и ссылку на коммит, которую прислал бот. |
+| Залитого арта нет на сайте | Подожди пересборку (пара минут); глянь `Статус` и ссылку на коммит, которую прислал бот. |
 | «yt-dlp не установлен» | См. [n.music: аудио](#nmusic-аудио); обнови yt-dlp, если YouTube что-то поменял. |
 | С сервера недоступен Telegram | Настрой прокси: `sudo nbots proxy`. |
 | Не пускает в веб-почту | `journalctl -u n-mail -f`; пользователь должен быть в `allowed_users`; после перезапуска службы все входят заново. |

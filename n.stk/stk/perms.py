@@ -1,7 +1,7 @@
 """Права на файлы и папки — для людей: дерево каталогов, понятные слова вместо цифр, предпросмотр и откат.
 
 Аналогия, на которой всё держится: папка — это комната, файл — вещь в ней. У комнаты есть Хозяин, его Семья (группа)
-и Гости (все остальные). Каждому можно разрешить три вещи: 👀 смотреть, ✏️ менять, 🚪 входить / запускать.
+и Гости (все остальные). Каждому можно разрешить три вещи: смотреть, менять, входить / запускать.
 Логика (планы, снимки, откат, проверки) не зависит от терминала и покрыта тестами.
 """
 from __future__ import annotations
@@ -22,9 +22,9 @@ from nui.term import C, G, Term, box, frame, menu, message, confirm, prompt_text
 SNAP_DIR = core.P("/var/lib/n-vps-stk/perms-undo")
 SNAP_LIMIT = 20000            # больше записей — откат не сохраняем (и честно говорим об этом)
 TREE_LIMIT = 400              # детей на папку в дереве
-ROLES = (("u", "🏠 Хозяин", "тот, кому всё принадлежит"), ("g", "👥 Семья (группа)", "люди из одной группы"),
-         ("o", "🌍 Гости", "все остальные на сервере"))
-BITS = (("r", "👀 смотреть"), ("w", "✏️ менять"), ("x", "🚪 входить/запускать"))
+ROLES = (("u", "Хозяин", "тот, кому всё принадлежит"), ("g", "Семья (группа)", "люди из одной группы"),
+         ("o", "Гости", "все остальные на сервере"))
+BITS = (("r", "смотреть"), ("w", "менять"), ("x", "входить/запускать"))
 
 # Системные места: целиком и рекурсивно трогать нельзя — сломается сервер.
 SYSTEM_ROOTS = ("/bin", "/boot", "/dev", "/etc", "/lib", "/lib32", "/lib64", "/libx32", "/proc", "/run", "/sbin", "/sys", "/usr")
@@ -35,15 +35,15 @@ FILE_WORDS = {"r": "читать", "w": "менять", "x": "запускать
 
 # Готовые режимы: (код, название, (права на папки, права на файлы), объяснение, опасно?)
 PRESETS = [
-    ("private", "🔒 Только хозяин", (0o700, 0o600), "Хозяин делает что угодно, семья и гости даже не видят. Для ключей, паролей, личного.", False),
-    ("team", "👥 Хозяин и семья — всё", (0o770, 0o660), "Хозяин и группа читают и правят. Гости — ничего. Для общей рабочей папки.", False),
-    ("team_read", "📖 Семья смотрит, правит хозяин", (0o750, 0o640), "Группа может смотреть, менять — только хозяин. Гости — ничего.", False),
-    ("public_read", "🌍 Все смотрят, правит хозяин", (0o755, 0o644), "Классика для сайтов: любой прочитает, поменять может только хозяин.", False),
-    ("open", "☠️ Все могут всё", (0o777, 0o666), "Любой пользователь сервера может всё удалить и подменить. Почти всегда плохая идея.", True),
+    ("private", "Только хозяин", (0o700, 0o600), "Хозяин делает что угодно, семья и гости даже не видят. Для ключей, паролей, личного.", False),
+    ("team", "Хозяин и семья — всё", (0o770, 0o660), "Хозяин и группа читают и правят. Гости — ничего. Для общей рабочей папки.", False),
+    ("team_read", "Семья смотрит, правит хозяин", (0o750, 0o640), "Группа может смотреть, менять — только хозяин. Гости — ничего.", False),
+    ("public_read", "Все смотрят, правит хозяин", (0o755, 0o644), "Классика для сайтов: любой прочитает, поменять может только хозяин.", False),
+    ("open", "Все могут всё", (0o777, 0o666), "Любой пользователь сервера может всё удалить и подменить. Почти всегда плохая идея.", True),
 ]
-LEVELS = [("read", "👀 Только смотреть", "rX", "может открывать и читать, но не менять"),
-          ("change", "✏️ Смотреть и менять", "rwX", "может читать, править, добавлять и удалять"),
-          ("full", "🔑 Полный доступ", "rwx", "то же самое + запускать программы")]
+LEVELS = [("read", "Только смотреть", "rX", "может открывать и читать, но не менять"),
+          ("change", "Смотреть и менять", "rwX", "может читать, править, добавлять и удалять"),
+          ("full", "Полный доступ", "rwx", "то же самое + запускать программы")]
 
 
 # ───────────────────────── чтение состояния ─────────────────────────
@@ -118,11 +118,11 @@ def explain(info: Info) -> List[str]:
         who = {"u": info.owner, "g": info.group, "o": "все остальные"}[key]
         lines.append(f"{title} ({who}): {bits_label(bits)} — {bit_words(bits, info.is_dir)}")
     for kind_, name, bits in info.acl:
-        lines.append(f"{'👤' if kind_ == 'user' else '👥'} Отдельно для {name}: {bits_label(bits)} — {bit_words(bits, info.is_dir)}")
+        lines.append(f"{'' if kind_ == 'user' else ''} Отдельно для {name}: {bits_label(bits)} — {bit_words(bits, info.is_dir)}")
     if info.mode & 0o002 and not info.mode & 0o1000:
-        lines += ["", "⚠ Гости могут менять — это опасно."]
+        lines += ["", "[!] Гости могут менять — это опасно."]
     if "/.ssh" in info.real and info.mode & 0o077:
-        lines += ["", "⚠ Для .ssh нужны строгие права (700 на папку, 600 на ключи) — иначе вход по ключу откажет."]
+        lines += ["", "[!] Для .ssh нужны строгие права (700 на папку, 600 на ключи) — иначе вход по ключу откажет."]
     return lines
 
 
@@ -418,7 +418,7 @@ def access_check(user: str, path: str) -> Dict[str, Any]:
 def plan_open_parents(path: str, user: str, blocker: str) -> Plan:
     """Открыть проход (только «входить») на родителях, которые не пускают пользователя."""
     p = Plan(blocker, False)
-    p.words.append(f"{user} сможет проходить через «{blocker}» к нужной папке (🚪 входить) — без права смотреть или менять в ней.")
+    p.words.append(f"{user} сможет проходить через «{blocker}» к нужной папке (право «входить») — без права смотреть или менять в ней.")
     p.cmds.append(f"setfacl -m u:{user}:x {shlex.quote(blocker)}")
     p.ops.append(("acl", "u", user, "x", False, True))
     return p
@@ -522,7 +522,7 @@ def tree_lines(rows: List[Node], idx: int, top: int, h: int, w: int, compact: bo
             guides += ("   " if a.last else ("│  " if uni else "|  "))
         if n.depth:
             guides += ("└─ " if n.last else "├─ ") if uni else ("`- " if n.last else "|- ")
-        icon = ("📂 " if n.open else "📁 ") if n.is_dir and uni else ("[-] " if n.open else "[+] ") if n.is_dir else ("📄 " if uni else "    ")
+        icon = ("[-] " if n.open else "[+] ") if n.is_dir else "    "
         warn = n.mode & 0o002 and not n.mode & 0o1000 and n.is_dir or (not n.is_dir and n.mode & 0o002)
         label = guides + icon + n.name + ("/" if n.is_dir and n.name != "/" else "")
         right = "" if compact else f"{n.owner:<10.10} {mode_str(n.mode)}"
@@ -641,7 +641,7 @@ def pick_user(term: Term, title: str, default: str = "") -> Optional[str]:
     users = local_users()
     me = invoker()
     items = [(u, f"{u}{'  ← это ты' if u == me else ''}", "") for u in users]
-    items.append(("__other", "✏️ Ввести имя вручную", ""))
+    items.append(("__other", "Ввести имя вручную", ""))
     sel = users.index(me) if me in users else 0
     v = menu(term, title, items, selected=sel, subtitle=["Выбери пользователя:"])
     if v == "__other":
@@ -699,14 +699,14 @@ def show_plan(term: Term, plan: Plan) -> bool:
         return False
     lines = [*plan.words, ""]
     if plan.warn:
-        lines += ["⚠ " + x for x in plan.warn] + [""]
+        lines += ["[!] " + x for x in plan.warn] + [""]
     if verdict == "danger":
-        lines += ["🚨 " + why, ""]
-    lines += ["Что будет выполнено (для общего развития):", *("  " + c for c in plan.cmds), "", "Откат: пункт «↩️ Откатить» в этом разделе."]
+        lines += ["[!] " + why, ""]
+    lines += ["Что будет выполнено (для общего развития):", *("  " + c for c in plan.cmds), "", "Откат: пункт «← Откатить» в этом разделе."]
     if plan.recursive:
         n = sum(1 for i, _ in enumerate(walk(plan.path, True)) if i < SNAP_LIMIT + 1)
         if n > SNAP_LIMIT:
-            lines += ["", f"⚠ Объектов больше {SNAP_LIMIT} — откат сохранить не получится."]
+            lines += ["", f"[!] Объектов больше {SNAP_LIMIT} — откат сохранить не получится."]
     danger = verdict == "danger" or bool(plan.warn)
     if not confirm(term, lines, "Применить?", danger=danger, yes="Применить", no="Отмена"):
         return False
@@ -720,7 +720,7 @@ def run_plan(term: Term, plan: Plan) -> Optional[str]:
     if not show_plan(term, plan):
         return None
     ok, msgs, snap = spinner(term, "Применяю…", lambda: execute(plan))
-    message(term, "Готово" if ok else "Не получилось", msgs + (["", "Можно откатить (↩️)."] if ok and snap else []), "ok" if ok else "err")
+    message(term, "Готово" if ok else "Не получилось", msgs + (["", "Можно откатить (пункт «Откатить»)."] if ok and snap else []), "ok" if ok else "err")
     return snap if ok else None
 
 
@@ -737,13 +737,13 @@ def edit(term: Term, path: str) -> None:
             message(term, "Не могу прочитать", [str(exc.strerror)], "err")
             return
         sub = explain(info)
-        items = [("a", "👤 Дать доступ человеку", "самый простой путь: «хочу, чтобы Вася мог сюда»"),
-                 ("p", "🎛 Готовый режим", "пара кликов: «только я», «все смотрят» и т. п."),
-                 ("m", "🔧 Тонко: галочки", "своя таблица: кто и что может"),
-                 ("o", "🏠 Сменить хозяина", "передать папку другому пользователю/группе"),
-                 ("r", "🚫 Забрать доступ у человека", "убрать отдельный доступ, выданный раньше"),
-                 ("c", "🔍 Проверить доступ", "кто на самом деле что может (учитывая родителей)"),
-                 ("u", "↩️ Откатить", "вернуть как было до последнего изменения")]
+        items = [("a", "Дать доступ человеку", "самый простой путь: «хочу, чтобы Вася мог сюда»"),
+                 ("p", "Готовый режим", "пара кликов: «только я», «все смотрят» и т. п."),
+                 ("m", "Тонко: галочки", "своя таблица: кто и что может"),
+                 ("o", "Сменить хозяина", "передать папку другому пользователю/группе"),
+                 ("r", "[x] Забрать доступ у человека", "убрать отдельный доступ, выданный раньше"),
+                 ("c", "Проверить доступ", "кто на самом деле что может (учитывая родителей)"),
+                 ("u", "← Откатить", "вернуть как было до последнего изменения")]
         v = menu(term, "Права: " + (os.path.basename(info.real) or "/"), items, subtitle=sub, selected=idx, width=100, status=status,
                  hints=[("↑↓", "выбор"), ("Enter", "выбрать"), ("Esc", "назад")])
         status = None
@@ -786,8 +786,8 @@ def handle(term: Term, info: Info, action: str) -> Optional[Tuple[str, str]]:
             if confirm(term, [f"Доступ выдан, но {user} всё равно не доберётся: родительская папка", f"  {chk['blocker']}", "не пускает внутрь.", "",
                               "Открыть проход (только «входить» — без права смотреть и менять там)?"], "Родитель не пускает", yes="Открыть", no="Не надо"):
                 run_plan(term, plan_open_parents(path, user, chk["blocker"]))
-            return ("warn", "Проверь доступ ещё раз (🔍)")
-        return ("ok", f"{user} получил доступ" + (f": читать {'✔' if chk['read'] else '✖'}, менять {'✔' if chk['write'] else '✖'}" if chk["read"] is not None else ""))
+            return ("warn", "Проверь доступ ещё раз (пункт «Проверить доступ»)")
+        return ("ok", f"{user} получил доступ" + (f": читать {'✓' if chk['read'] else '✗'}, менять {'✓' if chk['write'] else '✗'}" if chk["read"] is not None else ""))
     if action == "p":
         v = menu(term, "Готовый режим", [(k, lab, desc[:40]) for k, lab, _m, desc, _d in PRESETS], subtitle=["Выбери, кто что может:"], width=100)
         if not v:
@@ -826,7 +826,7 @@ def handle(term: Term, info: Info, action: str) -> Optional[Tuple[str, str]]:
             return None
         return ("ok", "Хозяин изменён") if run_plan(term, plan_owner(path, u, group, rec)) else None
     if action == "r":
-        entries = [(f"{k}:{n}", f"{'👤' if k == 'user' else '👥'} {n} — {level_name(b)}", "") for k, n, b in info.acl]
+        entries = [(f"{k}:{n}", f"{'' if k == 'user' else ''} {n} — {level_name(b)}", "") for k, n, b in info.acl]
         if not entries:
             message(term, "Нечего забирать", ["Отдельных доступов для людей тут нет — права задаются только хозяином, группой и гостями."], "info")
             return None
@@ -846,11 +846,11 @@ def handle(term: Term, info: Info, action: str) -> Optional[Tuple[str, str]]:
         if r["read"] is None:
             message(term, "Проверка недоступна", ["Нужен root и программа runuser."], "warn")
             return None
-        yn = lambda b: "✔ да" if b else "✖ нет"       # noqa: E731
-        lines = [f"Как видит {path} пользователь {user}:", "", f"👀 смотреть/читать: {yn(r['read'])}", f"✏️ менять: {yn(r['write'])}",
-                 f"🚪 входить/запускать: {yn(r['enter'])}"]
+        yn = lambda b: "✓ да" if b else "✗ нет"       # noqa: E731
+        lines = [f"Как видит {path} пользователь {user}:", "", f"смотреть/читать: {yn(r['read'])}", f"менять: {yn(r['write'])}",
+                 f"входить/запускать: {yn(r['enter'])}"]
         if r["blocker"]:
-            lines += ["", f"⚠ Родительская папка {r['blocker']} не пускает {user}. Пока её не открыть, до цели не добраться."]
+            lines += ["", f"[!] Родительская папка {r['blocker']} не пускает {user}. Пока её не открыть, до цели не добраться."]
         message(term, "Результат проверки", lines, "info")
         return None
     if action == "u":

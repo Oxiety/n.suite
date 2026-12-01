@@ -2,7 +2,7 @@
 # Удаление n.suite (боты и n.ui). Конфиги с токенами удаляются только с флагом --purge.
 set -euo pipefail
 DEST="${SUITE_DEST:-}"
-[ -n "$DEST" ] || [ "$(id -u)" = 0 ] || { echo "Запусти от root"; exit 1; }
+[ -n "$DEST" ] || [ "$(id -u)" = 0 ] || { echo "Запустите от имени root"; exit 1; }
 if [ -z "$DEST" ] && command -v systemctl >/dev/null; then
   for u in $(systemctl list-units --all --plain --no-legend 'n-bot@*' | awk '{print $1}'); do
     systemctl disable --now "$u" 2>/dev/null || true

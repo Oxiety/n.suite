@@ -66,22 +66,21 @@ def configure(term: "ui.Term", row: Optional[Dict[str, Any]]) -> None:
     cfg = BotConfig.load(spec.id)
     data = cfg.data
     data.setdefault("options", {})
-    if spec.id == "sentinel" or True:
-        tok = ui.prompt_text(term, f"{spec.title}: токен бота", "Токен от @BotFather" + (f" (сейчас {mask(cfg.token)}, Enter — оставить)" if cfg.token else ""),
-                             default="", secret=True, allow_empty=bool(cfg.token),   # Enter = оставить текущий токен
-                             validator=lambda v: None if (not v and cfg.token) or TOKEN_RE.match(v.strip()) else "Токен выглядит неверно (формат 123456789:AA…)")
-        if tok is None:
-            return
-        if tok.strip():
-            data["token"] = tok.strip()
+    tok = ui.prompt_text(term, f"{spec.title}: токен бота", "Токен от @BotFather" + (f" (сейчас {mask(cfg.token)}, Enter — оставить)" if cfg.token else ""),
+                         default="", secret=True, allow_empty=bool(cfg.token),   # Enter = оставить текущий токен
+                         validator=lambda v: None if (not v and cfg.token) or TOKEN_RE.match(v.strip()) else "Токен указан неверно (формат: 123456789:AA...)")
+    if tok is None:
+        return
+    if tok.strip():
+        data["token"] = tok.strip()
     # проверка токена
     try:
-        me = ui.spinner(term, "Проверяю токен…", lambda: Telegram(data["token"]).get_me())
+        me = ui.spinner(term, "Проверка токена", lambda: Telegram(data["token"]).get_me())
     except (TgError, TgNetError) as exc:
-        ui.message(term, "Токен не принят", [str(exc), "", "Настройки не сохранены."], "err")
+        ui.message(term, "Токен не принят", [str(exc), "", "Настройки не сохранены. Проверьте токен и доступ сервера к api.telegram.org."], "err")
         return
     default_ids = ",".join(str(i) for i in cfg.allowed_ids) or _known_ids()
-    ids = ui.prompt_text(term, "Кому разрешён доступ", "Telegram ID через запятую (узнать свой — написать боту /id)",
+    ids = ui.prompt_text(term, "Кому разрешён доступ", "Telegram ID через запятую (узнать ID можно командой /id в чате с ботом)",
                          default=default_ids,
                          validator=lambda v: None if all(p.strip().lstrip("-").isdigit() for p in v.split(",") if p.strip()) and v.strip() else "Только числа через запятую")
     if ids is None:
@@ -92,8 +91,13 @@ def configure(term: "ui.Term", row: Optional[Dict[str, Any]]) -> None:
         label = f.label + (f" — {f.hint}" if f.hint else "")
         if f.secret and cur:
             label += f" (сейчас {mask(cur)}, Enter — оставить)"
-        # пусто допустимо всегда: у секретов это «оставить как есть», у необязательных полей — «не задано»
-        v = ui.prompt_text(term, spec.title, label, default="" if f.secret else cur, secret=f.secret, allow_empty=True)
+        # пусто допустимо у секретов («оставить как есть») и у необязательных полей («не задано»); обязательные пустыми не бывают
+        has_value = bool(cur.strip())
+        if f.required and not has_value:
+            label += " (обязательно)"
+        v = ui.prompt_text(term, spec.title, label, default="" if f.secret else cur, secret=f.secret,
+                           allow_empty=not f.required or (f.secret and has_value),
+                           validator=_field_validator(f, has_value))
         if v is None:
             return
         if v.strip() or not f.secret:
@@ -103,6 +107,18 @@ def configure(term: "ui.Term", row: Optional[Dict[str, Any]]) -> None:
     if ui.confirm(term, ["Запустить бота сейчас и включить автозапуск?"], "Запуск"):
         r = ctl("enable", spec.id)
         ui.message(term, "Готово" if r.ok else "Ошибка", [r.text or "Запущен."], "ok" if r.ok else "err")
+
+
+def _field_validator(f: "registry.Field", has_value: bool):
+    """Проверка поля в мастере: обязательное не пусто, формат (check) соблюдается; пустое необязательное допустимо."""
+    def validate(v: str) -> Optional[str]:
+        v = v.strip()
+        if not v:
+            if f.required and not (f.secret and has_value):
+                return "Это поле обязательно"
+            return None
+        return f.check(v) if f.check else None
+    return validate
 
 
 def _restart_active_bots() -> List[str]:
@@ -128,7 +144,7 @@ def configure_proxy(term: "ui.Term", disable: bool = False) -> None:
                           validator=lambda v: None if v.isdigit() and 1 <= int(v) <= 65535 else "Порт: число от 1 до 65535")
     if port is None:
         return
-    username = ui.prompt_text(term, "Авторизация", "Логин (оставь пустым, если авторизация не нужна)",
+    username = ui.prompt_text(term, "Авторизация", "Логин (оставьте пустым, если авторизация не нужна)",
                               default=current.username, allow_empty=True)
     if username is None:
         return
@@ -139,7 +155,7 @@ def configure_proxy(term: "ui.Term", disable: bool = False) -> None:
     secret = password if password else (current.password if username == current.username else "")
     cfg = nproxy.ProxyConfig(True, host.strip(), int(port), username.strip(), secret)
     try:
-        ui.spinner(term, "Проверяю прокси и Telegram…", lambda: nproxy.test_proxy(cfg))
+        ui.spinner(term, "Проверка прокси и Telegram", lambda: nproxy.test_proxy(cfg))
     except nproxy.ProxyError as exc:
         if not ui.confirm(term, [str(exc), "Сохранить настройки несмотря на ошибку проверки?"], "Проверка не пройдена"):
             return
@@ -163,7 +179,7 @@ def _known_ids() -> str:
 
 def _need(term: "ui.Term", row: Optional[Dict[str, Any]]) -> bool:
     if row and not row["configured"]:
-        ui.message(term, "Сначала настрой", ["У этого бота нет токена — нажми C."], "warn")
+        ui.message(term, "Сначала настройте бота", ["У этого бота нет токена. Нажмите C, чтобы настроить."], "warn")
         return False
     return bool(row)
 
@@ -188,7 +204,7 @@ def act_test(term: "ui.Term", row: Optional[Dict[str, Any]]) -> None:
         return
     cfg = BotConfig.load(row["id"])  # type: ignore[index]
     try:
-        me = ui.spinner(term, "Запрос getMe…", lambda: Telegram(cfg.token).get_me())
+        me = ui.spinner(term, "Проверка связи с Telegram", lambda: Telegram(cfg.token).get_me())
         ui.message(term, "Связь есть", [f"@{me.get('username')} · {me.get('first_name')}"], "ok")
     except (TgError, TgNetError) as exc:
         ui.message(term, "Нет связи", [str(exc)], "err")
@@ -197,7 +213,7 @@ def act_test(term: "ui.Term", row: Optional[Dict[str, Any]]) -> None:
 def act_forget(term: "ui.Term", row: Optional[Dict[str, Any]]) -> None:
     if not row or not row["configured"]:
         return
-    if ui.confirm(term, [f"Остановить «{row['title']}» и удалить её токен с сервера?"], "Удаление", danger=True):
+    if ui.confirm(term, [f"Остановить бота «{row['title']}» и удалить его токен с сервера?"], "Удаление", danger=True):
         ctl("disable", row["id"])
         BotConfig.load(row["id"]).delete()
         ui.message(term, "Удалено", ["Настройки бота стёрты."], "ok")
@@ -205,9 +221,9 @@ def act_forget(term: "ui.Term", row: Optional[Dict[str, Any]]) -> None:
 
 def act_remove_custom(term: "ui.Term", row: Optional[Dict[str, Any]]) -> None:
     if not row or not custom.is_custom(row["id"]):
-        ui.message(term, "Только для своих", ["Встроенных ботов удалить нельзя — их можно только отключить (D)."], "warn")
+        ui.message(term, "Только для собственных ботов", ["Встроенных ботов удалить нельзя: можно только забыть токен (D)."], "warn")
         return
-    if ui.confirm(term, [f"Удалить свой бот «{row['title']}» целиком: службу, токен и скрипт?"], "Удаление", danger=True):
+    if ui.confirm(term, [f"Удалить собственный бот «{row['title']}» целиком: службу, токен и скрипт?"], "Удаление", danger=True):
         ctl("disable", row["id"])
         BotConfig.load(row["id"]).delete()
         custom.remove(row["id"])
@@ -218,8 +234,8 @@ def add_bot(term: "ui.Term", row: Optional[Dict[str, Any]] = None) -> None:
     """Добавить свой бот: сначала описание, затем обычная настройка токена."""
     kind = ui.menu(term, "Новый бот", [
         ("simple", "Кнопки и ответы", "без кода: каждая кнопка отвечает заготовленным текстом"),
-        ("script", "Свой Python-скрипт", "шаблон класса Custom(Bot) — пишешь любую логику")],
-        subtitle=["Какой бот сделать? Токен от @BotFather понадобится на следующем шаге."])
+        ("script", "Свой Python-скрипт", "шаблон класса Custom(Bot) для любой логики")],
+        subtitle=["Какого бота создать? Токен от @BotFather понадобится на следующем шаге."])
     if kind is None:
         return
     bot_id = ui.prompt_text(term, "Новый бот", "Короткое имя (латиница, для службы и команд)", default="",
@@ -237,9 +253,9 @@ def add_bot(term: "ui.Term", row: Optional[Dict[str, Any]] = None) -> None:
         return
     lines = ["Описание: " + custom.path_json(d["id"])]
     if kind == "script":
-        lines += ["Скрипт:   " + custom.path_py(d["id"]), "Правь его и перезапускай: sudo nbots restart " + d["id"]]
+        lines += ["Скрипт:   " + custom.path_py(d["id"]), "Правьте его и перезапускайте: sudo nbots restart " + d["id"]]
     else:
-        lines += ["Кнопки и ответы — в этом JSON (поле buttons), после правки: sudo nbots restart " + d["id"]]
+        lines += ["Кнопки и ответы находятся в этом JSON (поле buttons); после правки выполните: sudo nbots restart " + d["id"]]
     ui.message(term, "Бот создан", lines, "ok")
     configure(term, next((r for r in rows() if r["id"] == d["id"]), None))
 

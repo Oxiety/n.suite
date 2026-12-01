@@ -149,15 +149,15 @@ def verdict(fs: List[Finding]) -> str:
     nf = sum(1 for x in fs if x.level == "fail")
     nw = sum(1 for x in fs if x.level == "warn")
     if nf:
-        return f"🔴 Есть что чинить: серьёзных проблем {nf}" + (f", предупреждений {nw}" if nw else "")
+        return f"[!] Есть что чинить: серьёзных проблем {nf}" + (f", предупреждений {nw}" if nw else "")
     if nw:
-        return f"🟡 Работает, но есть на что обратить внимание: {nw}"
-    return "🟢 Всё в порядке. Ничего страшного не нашёл."
+        return f"[~] Работает, но есть на что обратить внимание: {nw}"
+    return "[ok] Всё в порядке. Ничего страшного не нашёл."
 
 
 def lines(fs: List[Finding]) -> List[str]:
     out = [st(verdict(fs), C.text, bold=True), ""]
-    icon = {"fail": ("✖", C.bad), "warn": ("▲", C.warn), "info": ("•", C.acc)}
+    icon = {"fail": ("✗", C.bad), "warn": ("▲", C.warn), "info": ("•", C.acc)}
     for x in fs:
         ic, col = icon[x.level]
         out += [st(f"{ic} {x.title}", col, bold=True), "   " + x.why, st("   Что делать: ", C.dim) + x.todo, ""]

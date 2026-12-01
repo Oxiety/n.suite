@@ -16,7 +16,7 @@ import time
 import urllib.parse
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from . import core
+from . import core, deps
 from .audio import (EXTRA_PATH, Engine, EngineError, parse_conf, redact, update_conf, ytdlp_cmd)
 
 PROBE_HOST = "www.youtube.com"
@@ -46,7 +46,7 @@ def probe_proxy(url: str, timeout: float = 8.0) -> Tuple[bool, str]:
     try:
         sock = socket.create_connection((u.hostname, u.port), timeout=timeout)
     except OSError as exc:
-        return False, f"не могу подключиться к {u.hostname}:{u.port} ({exc.strerror or exc})"
+        return False, f"не удалось подключиться к {u.hostname}:{u.port} ({exc.strerror or exc})"
     try:
         sock.settimeout(timeout)
         if u.scheme.startswith("socks5"):
@@ -55,7 +55,7 @@ def probe_proxy(url: str, timeout: float = 8.0) -> Tuple[bool, str]:
             return _probe_http(sock, user, pw)
         return False, f"схема «{u.scheme}» не поддерживается (нужны http, https, socks5)"
     except (OSError, struct.error) as exc:
-        return False, f"прокси оборвал разговор: {getattr(exc, 'strerror', None) or type(exc).__name__}"
+        return False, f"прокси разорвал соединение: {getattr(exc, 'strerror', None) or type(exc).__name__}"
     finally:
         sock.close()
 
@@ -148,18 +148,18 @@ def doctor(e: Engine, cfg: Optional[core.BotConfig] = None, deep: bool = True) -
     if cmd:
         add(PASS, "yt-dlp", tool_version([*cmd, "--version"]) or "установлен")
     else:
-        add(FAIL, "yt-dlp", "не найден → sudo nbots music setup (установит)")
+        add(FAIL, "yt-dlp", "не найден. " + deps.hint("yt-dlp") + " (или: sudo nbots music setup)")
 
     deno = find_bin("deno")
     conf = parse_conf(e.conf_path) if os.path.isfile(e.conf_path) else {}
     if deno:
         add(PASS, "Deno", tool_version([deno, "--version"]) or "установлен")
     else:
-        add(FAIL if "remote-components" in conf or not conf else WARN, "Deno", "не найден: без него YouTube не пройдёт JS-проверку → sudo nbots music setup")
+        add(FAIL if "remote-components" in conf or not conf else WARN, "Deno", "не найден: без него YouTube не пройдёт JS-проверку. " + deps.hint("deno") + " (или: sudo nbots music setup)")
 
     ff, fp = find_bin("ffmpeg"), find_bin("ffprobe")
     add(PASS if ff else WARN, "FFmpeg", "ffmpeg есть" + (", ffprobe есть" if fp else ", ffprobe нет") if ff else
-        "не найден: m4a отправится как есть, но перекодирование (если понадобится) не сработает")
+        "не найден: m4a отправится как есть, но перекодирование (если понадобится) не сработает. " + deps.hint("ffmpeg"))
 
     # конфиг
     if not os.path.isfile(e.conf_path):
@@ -390,12 +390,12 @@ def tui_setup(term: Any, ui: Any) -> None:
     e = Engine(log=lambda s: None)
     lines = []
     for name, found in (("yt-dlp", ytdlp_cmd()), ("Deno", find_bin("deno")), ("FFmpeg", find_bin("ffmpeg"))):
-        lines.append(f"{'✔' if found else '✘'} {name}")
+        lines.append(f"{'✓' if found else '✗'} {name}")
     try:
         pwd.getpwnam(core.SERVICE_USER)
-        lines.append(f"✔ пользователь {core.SERVICE_USER}")
+        lines.append(f"✓ пользователь {core.SERVICE_USER}")
     except KeyError:
-        lines.append(f"✘ пользователь {core.SERVICE_USER} (создаётся установщиком n.bots)")
+        lines.append(f"✗ пользователь {core.SERVICE_USER} (создаётся установщиком n.bots)")
     ui.message(term, "Шаг 1 из 5 · Зависимости", lines, "info")
     missing = [n for n, f in (("ffmpeg", find_bin("ffmpeg")), ("yt-dlp", ytdlp_cmd()), ("deno", find_bin("deno"))) if not f]
     if missing and os.geteuid() == 0 and ui.confirm(term, ["Не хватает: " + ", ".join(missing), "",
@@ -403,7 +403,7 @@ def tui_setup(term: Any, ui: Any) -> None:
         for cmd in install_cmds(missing):
             r = ui.spinner(term, "Выполняю: " + cmd[:50], lambda c=cmd: core.run(["sh", "-c", c], 600))
             if not r.ok:
-                ui.message(term, "Не получилось", [redact(r.text[-300:]), "", "Поставь вручную (см. README, раздел n.music)."], "err")
+                ui.message(term, "Не получилось", [redact(r.text[-300:]), "", "Установите вручную (команды в README, раздел n.music)."], "err")
                 break
 
     # шаг 2: прокси
@@ -441,9 +441,9 @@ def tui_setup(term: Any, ui: Any) -> None:
 
     # шаги 4–5
     ui.message(term, "Шаги 4–5 · Конфиг и проверка", ["Собираю конфиг и пробую настоящий запрос к YouTube.", "Рабочие файлы не тронуты, пока всё не пройдёт."], "info", wait=False)
-    res = ui.spinner(term, "Проверяю…", lambda: apply_setup(e, proxy_url, src, True, restart_if_active))
+    res = ui.spinner(term, "Проверка", lambda: apply_setup(e, proxy_url, src, True, restart_if_active))
     ui.message(term, "Готово" if res.ok else "Не применено — прежний конфиг цел",
-               [f"{'✔' if s == PASS else ('!' if s == WARN else '✘')} {n}: {t}" for s, n, t in res.steps], "ok" if res.ok else "err")
+               [f"{'✓' if s == PASS else ('!' if s == WARN else '✗')} {n}: {t}" for s, n, t in res.steps], "ok" if res.ok else "err")
 
 
 def install_cmds(missing: List[str]) -> List[str]:
@@ -453,7 +453,7 @@ def install_cmds(missing: List[str]) -> List[str]:
     if "yt-dlp" in missing:
         out.append("PIPX_HOME=/opt/pipx PIPX_BIN_DIR=/usr/local/bin pipx install yt-dlp")
     if "deno" in missing:
-        out.append("curl -fsSL https://deno.land/install.sh -o /tmp/deno-install.sh && DENO_INSTALL=/usr/local sh /tmp/deno-install.sh")
+        out.append('f=$(mktemp) && curl -fsSL https://deno.land/install.sh -o "$f" && DENO_INSTALL=/usr/local sh "$f"; rm -f "$f"')
     return out
 
 
@@ -464,5 +464,5 @@ def install_plan(missing: List[str]) -> List[str]:
 def tui_doctor(term: Any, ui: Any) -> None:
     from .core import BotConfig
     e = Engine(log=lambda s: None)
-    lines = ui.spinner(term, "Диагностика…", lambda: doctor(e, BotConfig.load("music")))
+    lines = ui.spinner(term, "Диагностика", lambda: doctor(e, BotConfig.load("music")))
     ui.pager(term, "n.music · доктор", format_doctor(lines).splitlines())

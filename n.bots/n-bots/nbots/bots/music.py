@@ -52,25 +52,25 @@ class Music(Bot):
     title = "n.music"
     COMMANDS = [("menu", "показать кнопки"), ("cover", "обложка альбома"), ("lyrics", "текст песни"),
                 ("audio", "найти и скачать трек"), ("uwu", "uwu-режим вкл/выкл"), ("id", "мой Telegram ID")]
-    MENU = [["🖼 Обложка", "📝 Текст"], ["🎧 Аудио", "🎀 uwu-режим"]]
-    BUTTONS = {"🖼 Обложка": "cmd_cover", "📝 Текст": "cmd_lyrics", "🎧 Аудио": "cmd_audio", "🎀 uwu-режим": "cmd_uwu"}
-    PLACEHOLDER = "Или просто напиши название…"
+    MENU = [["Обложка", "Текст"], ["Аудио", "uwu-режим"]]
+    BUTTONS = {"Обложка": "cmd_cover", "Текст": "cmd_lyrics", "Аудио": "cmd_audio", "uwu-режим": "cmd_uwu"}
+    PLACEHOLDER = "Или просто напишите название"
     PHRASES = {
-        "welcome": {"n": "Ищу обложки, ссылки на тексты и качаю треки.\nЖми кнопку или просто напиши название — спрошу, что с ним сделать 👇",
-                    "u": "Приветик~ Я найду тебе обложки, тексты и треки, ты только скажи :3\nЖми кнопочку или просто пиши название, я уже жду 👇 ♡"},
-        "ask_cover": {"n": "🖼 <b>Обложка</b>\nНапиши исполнителя и альбом:\n<code>Daft Punk Discovery</code>",
-                      "u": "🖼 <b>Обложка</b>\nНапиши, кого и что ищем~ UwU\n<code>Daft Punk Discovery</code>"},
-        "ask_lyrics": {"n": "📝 <b>Текст песни</b>\nНапиши так:\n<code>Oasis - Live Forever</code>",
-                       "u": "📝 <b>Текст песни</b>\nНапиши вот так, пожалуйста~ :3\n<code>Oasis - Live Forever</code>"},
-        "ask_audio": {"n": "🎧 <b>Аудио</b>\nНапиши название трека или кинь ссылку на YouTube:",
-                      "u": "🎧 <b>Аудио</b>\nНапиши название трека или кинь ссылочку на YouTube, я мигом~ ♡"},
+        "welcome": {"n": "Ищу обложки, ссылки на тексты и скачиваю треки.\nНажмите кнопку или просто напишите название: я спрошу, что с ним сделать.",
+                    "u": "Приветик~ Я найду для вас обложки, тексты и треки, вам только сказать :3\nНажмите кнопочку или просто напишите название, я уже жду ♡"},
+        "ask_cover": {"n": "<b>Обложка</b>\nНапишите исполнителя и альбом:\n<code>Daft Punk Discovery</code>",
+                      "u": "<b>Обложка</b>\nНапишите, кого и что ищем~ UwU\n<code>Daft Punk Discovery</code>"},
+        "ask_lyrics": {"n": "<b>Текст песни</b>\nНапишите так:\n<code>Oasis - Live Forever</code>",
+                       "u": "<b>Текст песни</b>\nНапишите вот так, пожалуйста~ :3\n<code>Oasis - Live Forever</code>"},
+        "ask_audio": {"n": "<b>Аудио</b>\nНапишите название трека или отправьте ссылку на YouTube:",
+                      "u": "<b>Аудио</b>\nНапишите название трека или отправьте ссылочку на YouTube, я мигом~ ♡"},
         "what": {"n": "Что сделать с «<b>{text}</b>»?", "u": "Что сделаем с «<b>{text}</b>»? :3"},
-        "pick": {"n": "🎧 <b>Выбери трек</b>", "u": "🎧 <b>Выбирай, что тебе по душе~</b> ♡"},
-        "downloading": {"n": ["⏳ Качаю…", "⏳ Уже достаю трек…"], "u": ["⏳ Достаю для тебя трек~ :3", "⏳ Секундочку, я старательно качаю UwU"]},
-        "a_fail": {"n": "❌ Не вышло: {err}", "u": "❌ Ой, не получилось ><: {err}"},
-        "none": {"n": "Ничего не нашлось 🤷 Попробуй написать иначе.", "u": "Ничего не нашлось >< Давай попробуем написать иначе? :3"},
-        "uwu_on": {"n": "🎀 uwu-режим включён.", "u": "🎀 uwu-режим включён!! Теперь я буду очень милым, и я тебя люблю, ты лучший пользователь на свете >:3 ♡"},
-        "uwu_off": {"n": "Режим uwu выключен. Говорю как обычно 🙂", "u": "Ладно-ладно, выключаю uwu... ты всё равно мой любимый пользователь :3"},
+        "pick": {"n": "<b>Выберите трек</b>", "u": "<b>Выбирайте, что вам по душе~</b> ♡"},
+        "downloading": {"n": ["Скачиваю трек, это займёт немного времени.", "Уже достаю трек, подождите немного."], "u": ["Достаю для вас трек~ :3", "Секундочку, я старательно качаю UwU"]},
+        "a_fail": {"n": "[x] Не получилось: {err}", "u": "[x] Не получилось ><: {err}"},
+        "none": {"n": "Ничего не нашлось. Попробуйте написать иначе.", "u": "Ничего не нашлось >< Давайте попробуем написать иначе? :3"},
+        "uwu_on": {"n": "Режим uwu включён.", "u": "Режим uwu включён!! Теперь я буду очень милым, и вы лучший пользователь на свете >:3 ♡"},
+        "uwu_off": {"n": "Режим uwu выключен. Говорю как обычно.", "u": "Ладно-ладно, выключаю uwu... вы всё равно мой любимый пользователь :3"},
     }
 
     def __init__(self, *a: Any, **k: Any) -> None:
@@ -119,13 +119,13 @@ class Music(Bot):
             return
         self.pending[chat] = text
         self.say(chat, self.v("what", text=esc(text[:80])),
-                 kb([[("🖼 Обложка", "q:cover"), ("📝 Текст", "q:lyrics"), ("🎧 Аудио", "q:audio")]]))
+                 kb([[("Обложка", "q:cover"), ("Текст", "q:lyrics"), ("Аудио", "q:audio")]]))
 
     def on_state(self, msg: Dict[str, Any], st: Dict[str, Any]) -> None:
         user, chat = msg["from"]["id"], msg["chat"]["id"]
         text = (msg.get("text") or "").strip()
         if not text:
-            self.say(chat, "Нужен текст — напиши название.")
+            self.say(chat, "Нужен текст: напишите название.")
             return
         self.state.pop(user, None)
         self.run_kind(st.get("kind", ""), chat, text)
@@ -162,7 +162,7 @@ class Music(Bot):
         try:
             res = [r for r in self.itunes("album", term) if r.get("artworkUrl100")]
         except Exception as exc:  # noqa: BLE001
-            self.say(chat, f"❌ Поиск не удался: {esc(type(exc).__name__)}")
+            self.say(chat, f"[x] Поиск не удался: {esc(type(exc).__name__)}")
             return
         if not res:
             self.say(chat, self.v("none"))
@@ -176,11 +176,11 @@ class Music(Bot):
             rows.append([(f"{r.get('artistName', '?')} — {r.get('collectionName', '?')}"[:60], f"cv:{r.get('collectionId')}")])
         while len(self.cache) > 200:
             self.cache.pop(next(iter(self.cache)))
-        self.say(chat, "🖼 <b>Какая именно?</b>", kb(rows))
+        self.say(chat, "<b>Какой именно альбом?</b>", kb(rows))
 
     def send_cover(self, chat: int, r: Dict[str, Any]) -> None:
         url = hires(r["artworkUrl100"])
-        cap = f"💿 <b>{esc(r.get('collectionName', ''))}</b>\n{esc(r.get('artistName', ''))}"
+        cap = f"<b>{esc(r.get('collectionName', ''))}</b>\n{esc(r.get('artistName', ''))}"
         if r.get("releaseDate"):
             cap += f" · {esc(r['releaseDate'][:4])}"
         if r.get("primaryGenreName"):
@@ -194,7 +194,7 @@ class Music(Bot):
                     data = resp.read()
                 self.tg.send_document(chat, ("cover.jpg", data), cap)
             except Exception as exc:  # noqa: BLE001
-                self.say(chat, f"❌ Не удалось получить картинку: {esc(type(exc).__name__)}")
+                self.say(chat, f"[x] Не удалось получить картинку: {esc(type(exc).__name__)}")
 
     # — тексты (только ссылки: полный текст защищён авторским правом) —
     def do_lyrics(self, chat: int, args: str) -> None:
@@ -208,11 +208,11 @@ class Music(Bot):
         except Exception:  # noqa: BLE001
             pass
         name = f"{artist} {track}".strip()
-        rows = [[("🎵 Genius", "https://genius.com/search?q=" + urllib.parse.quote_plus(name)),
-                 ("🔎 Google", "https://www.google.com/search?q=" + urllib.parse.quote_plus(name + " lyrics"))]]
-        head = f"📝 <b>{esc(track or name)}</b>" + (f"\n{esc(artist)}" if artist else "")
+        rows = [[("Genius", "https://genius.com/search?q=" + urllib.parse.quote_plus(name)),
+                 ("Google", "https://www.google.com/search?q=" + urllib.parse.quote_plus(name + " lyrics"))]]
+        head = f"<b>{esc(track or name)}</b>" + (f"\n{esc(artist)}" if artist else "")
         snippet = self.licensed_snippet(artist, track) if (artist and track) else ""
-        self.say(chat, head + ("\n\n" + snippet if snippet else "\n\n<i>Полный текст защищён авторским правом — даю ссылки на источники.</i>"),
+        self.say(chat, head + ("\n\n" + snippet if snippet else "\n\n<i>Полный текст защищён авторским правом, поэтому даю ссылки на источники.</i>"),
                  kb(rows))
 
     def licensed_snippet(self, artist: str, track: str) -> str:
@@ -269,10 +269,10 @@ class Music(Bot):
             rows.append([(f"{i + 1}. {it['title'][:48]} · {fmt_dur(it['dur'])}", f"au:{i}")])
         nav = []
         if page > 0:
-            nav.append(("◀️", f"ap:{page - 1}"))
+            nav.append(("◂", f"ap:{page - 1}"))
         nav.append((f"{page + 1}/{pages}", "ap:noop"))
         if page < pages - 1:
-            nav.append(("▶️", f"ap:{page + 1}"))
+            nav.append(("▸", f"ap:{page + 1}"))
         if pages > 1:
             rows.append(nav)
         text = self.v("pick")
@@ -287,7 +287,7 @@ class Music(Bot):
     def audio_url(self, chat: int, url: str) -> None:
         vid = video_id(url)
         if not vid:
-            self.say(chat, self.v("a_fail", err="не вижу в ссылке id видео"))
+            self.say(chat, self.v("a_fail", err="в ссылке не найден идентификатор видео"))
             return
         self.audio_get(chat, vid, "", "", url)
 
@@ -322,7 +322,7 @@ class Music(Bot):
             t1 = time.time()
             path = res["path"]
             if os.path.getsize(path) > 49 * 1024 * 1024:
-                self.say(chat, self.v("a_fail", err="файл больше 50 МБ — Telegram не даёт ботам отправлять такие"))
+                self.say(chat, self.v("a_fail", err="файл больше 50 МБ, а Telegram не позволяет ботам отправлять такие"))
                 return
             with open(path, "rb") as fh:
                 data = fh.read()
@@ -354,13 +354,13 @@ class Music(Bot):
         self.tg.answer_callback(cb["id"])
         if data.startswith("cv:"):
             r = self.cache.get(f"{chat}:{data[3:]}")
-            self.send_cover(chat, r) if r else self.say(chat, "Результат устарел — повтори поиск.")
+            self.send_cover(chat, r) if r else self.say(chat, "Результат устарел. Повторите поиск.")
         elif data.startswith("q:"):
             text = self.pending.get(chat)
             if text:
                 self.run_kind(data[2:], chat, text)
             else:
-                self.say(chat, "Запрос устарел — напиши название ещё раз.")
+                self.say(chat, "Запрос устарел. Напишите название ещё раз.")
         elif data.startswith("ap:"):
             if data != "ap:noop":
                 self.audio_page(chat, int(data[3:]), m["message_id"])
@@ -371,4 +371,4 @@ class Music(Bot):
                 it = items[i]
                 self.audio_get(chat, it["id"], it["title"], it["by"])
             else:
-                self.say(chat, "Результат устарел — повтори поиск.")
+                self.say(chat, "Результат устарел. Повторите поиск.")

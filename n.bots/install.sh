@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# n.suite — установщик n.ui + n.proxy + n.bots. Запуск: sudo ./install.sh
+# n.suite — установщик n.ui + n.proxy + n.bots. Запуск: sudo ./install.sh [-y]
+# -y (или NSUITE_YES=1): сразу доустановить недостающие программы (ffmpeg, yt-dlp, Deno, Pillow, polkit) через apt-get.
 set -euo pipefail
 
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -14,10 +15,14 @@ SUITE_CONF="$DEST/etc/n-suite"
 UNITDIR="$DEST/etc/systemd/system"
 MARK="# n.suite-managed"
 
+YES="${NSUITE_YES:-}"
+for a in "$@"; do case "$a" in -y|--yes) YES=1 ;; esac; done
+
 say() { printf '\033[1;36m==>\033[0m %s\n' "$*"; }
+warn() { printf '\033[1;33mВнимание:\033[0m %s\n' "$*" >&2; }
 die() { printf '\033[1;31mОшибка:\033[0m %s\n' "$*" >&2; exit 1; }
 
-[ -n "$DEST" ] || [ "$(id -u)" = 0 ] || die "Запусти от root:  sudo ./install.sh"
+[ -n "$DEST" ] || [ "$(id -u)" = 0 ] || die "Запустите от имени root:  sudo ./install.sh"
 command -v python3 >/dev/null || die "Нужен python3 (3.10+)"
 python3 - <<'PY' || die "Нужен Python 3.10 или новее"
 import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)
@@ -55,7 +60,7 @@ MUSIC_STATE="$DEST/var/lib/n-bots/music"
 mkdir -p "$MUSIC_STATE"
 if [ ! -f "$MUSIC_STATE/cookies.txt" ]; then
   cp "$SRC/music/cookies.txt" "$MUSIC_STATE/cookies.txt"
-  say "Положил пустой шаблон cookies.txt — заполни его (sudo nbots music setup)"
+  say "Создан пустой шаблон cookies.txt: заполните его (sudo nbots music setup)"
 fi
 if [ -z "$DEST" ]; then chown -R nbots:nbots "$MUSIC_STATE" 2>/dev/null || true; fi
 chmod 700 "$MUSIC_STATE"; chmod 600 "$MUSIC_STATE/cookies.txt"
@@ -107,11 +112,72 @@ DROP
 if [ -z "$DEST" ] && command -v systemctl >/dev/null; then
   for u in $(systemctl list-units --state=active --no-legend --plain 'n-bot@*.service' | awk '{print $1}'); do
     say "Перезапускаю $u на $VERSION"
-    systemctl restart "$u" || echo "  не удалось перезапустить $u (смотри: nbots logs ...)"
+    systemctl restart "$u" || echo "  не удалось перезапустить $u (подробности: nbots logs ...)"
   done
 fi
 
 ls -1dv "$BASE"/releases/* 2>/dev/null | head -n -3 | xargs -r rm -rf
-say "Готово. Запусти:  sudo nbots"
-command -v yt-dlp >/dev/null && command -v ffmpeg >/dev/null || echo "  Для «🎧 Аудио» в n.music нужны ffmpeg и yt-dlp (см. n.bots/README.md)."
+
+# — внешние программы (необязательные): что нужно, зачем и какой командой ставить —
+have_bin() { command -v "$1" >/dev/null 2>&1 || [ -x "/usr/local/bin/$1" ] || [ -x "/opt/deno/bin/$1" ] || [ -x "/usr/local/deno/bin/$1" ]; }
+MISSING=()
+have_bin ffmpeg || MISSING+=(ffmpeg)
+{ have_bin yt-dlp || python3 -c 'import yt_dlp' 2>/dev/null; } || MISSING+=(yt-dlp)
+have_bin deno || MISSING+=(deno)
+python3 -c 'import PIL' 2>/dev/null || MISSING+=(pillow)
+{ have_bin pkaction || have_bin pkexec || [ -d /usr/lib/polkit-1 ]; } || MISSING+=(polkit)
+
+hint_for() {
+  case "$1" in
+    ffmpeg)  echo "ffmpeg (перекодирование звука в n.music): sudo apt install -y ffmpeg" ;;
+    yt-dlp)  echo "yt-dlp (поиск и скачивание треков в n.music): sudo apt install -y pipx && sudo PIPX_HOME=/opt/pipx PIPX_BIN_DIR=/usr/local/bin pipx install yt-dlp" ;;
+    deno)    echo "Deno (JS-проверка YouTube для yt-dlp): sudo apt install -y unzip curl && curl -fsSL https://deno.land/install.sh | sudo DENO_INSTALL=/usr/local sh" ;;
+    pillow)  echo "Pillow (сжатие больших картинок для бота «Сайт»): sudo apt install -y python3-pil" ;;
+    polkit)  echo "polkit (кнопка «Перезапустить» у Сторожа): sudo apt install -y polkitd pkexec   (Ubuntu 22.04: sudo apt install -y policykit-1)" ;;
+  esac
+}
+
+online() { python3 -c 'import socket,sys
+for h in ("archive.ubuntu.com", "deb.debian.org"):
+    try:
+        socket.create_connection((h, 80), 5).close(); sys.exit(0)
+    except OSError:
+        pass
+sys.exit(1)' 2>/dev/null; }
+
+auto_install() {
+  command -v apt-get >/dev/null || { warn "apt-get не найден: поставьте недостающее вручную (команды ниже)."; return 1; }
+  online || { warn "Нет доступа к сети: недостающие программы не установлены. Установка n.bots продолжается; поставьте их позже командами ниже."; return 1; }
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update -qq || { warn "apt-get update не удался: пропускаю автоустановку."; return 1; }
+  local pk=()
+  for m in "${MISSING[@]}"; do
+    case "$m" in
+      ffmpeg) pk+=(ffmpeg) ;;
+      yt-dlp) pk+=(pipx) ;;
+      deno)   pk+=(unzip curl) ;;
+      pillow) pk+=(python3-pil) ;;
+      polkit) if apt-cache show polkitd >/dev/null 2>&1; then pk+=(polkitd pkexec); else pk+=(policykit-1); fi ;;
+    esac
+  done
+  say "Ставлю через apt-get: ${pk[*]}"
+  apt-get install -y "${pk[@]}" || warn "apt-get не смог поставить часть пакетов."
+  for m in "${MISSING[@]}"; do
+    case "$m" in
+      yt-dlp) have_bin pipx && { PIPX_HOME=/opt/pipx PIPX_BIN_DIR=/usr/local/bin pipx install yt-dlp || warn "yt-dlp не установлен."; } ;;
+      deno)   f="$(mktemp)"; curl -fsSL https://deno.land/install.sh -o "$f" && DENO_INSTALL=/usr/local sh "$f" || warn "Deno не установлен."; rm -f "$f" ;;
+    esac
+  done
+}
+
+say "Готово. Запустите:  sudo nbots"
+if [ "${#MISSING[@]}" -gt 0 ]; then
+  if [ -n "$YES" ] && [ -z "$DEST" ]; then
+    auto_install || true
+  else
+    echo "  Не хватает необязательных программ. Установите их при необходимости:"
+    for m in "${MISSING[@]}"; do echo "    - $(hint_for "$m")"; done
+    echo "  Или запустите установщик с ключом -y (NSUITE_YES=1): он поставит всё через apt-get."
+  fi
+fi
 echo "  Прокси хранится в $SUITE_CONF/proxy.json (root:nbots, 640)."
