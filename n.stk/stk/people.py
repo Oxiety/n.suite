@@ -382,7 +382,7 @@ def _need_root(term: Term) -> bool:
 def users_view(term: Term) -> None:
     def load() -> List[Dict[str, Any]]:
         return [{"id": a.name, "a": a, "name": a.name, "login": _login_text(a),
-                 "groups": ", ".join(g for g in a.groups[:5]) + ("…" if len(a.groups) > 5 else ""),
+                 "groups": ", ".join(a.groups),
                  "keys": str(a.keys), "sudo": "да" if a.is_sudo else ""} for a in accounts()]
 
     def pick_groups(term: Term, user: str, add: bool) -> Optional[str]:

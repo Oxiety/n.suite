@@ -2,40 +2,349 @@
   "suite": "n.suite",
   "components": {
     "ui": {
-      "title": "n.ui", "kind": "lib", "dir": "n.ui", "pkg": "nui", "pkgpath": "n.ui/nui",
+      "title": "n.ui",
+      "kind": "lib",
+      "dir": "n.ui",
+      "pkg": "nui",
+      "pkgpath": "n.ui/nui",
       "desc": "Общая библиотека: интерфейс и связь программ набора (кладётся внутрь каждой программы)",
       "requires": []
     },
     "proxy": {
-      "title": "n.proxy", "kind": "lib", "dir": "n.proxy", "pkg": "nproxy", "pkgpath": "n.proxy/nproxy",
+      "title": "n.proxy",
+      "kind": "lib",
+      "dir": "n.proxy",
+      "pkg": "nproxy",
+      "pkgpath": "n.proxy/nproxy",
       "desc": "Общая библиотека HTTP/HTTPS-прокси для сетевых модулей",
       "requires": []
     },
     "core": {
-      "title": "n.suite", "kind": "app", "dir": "n.core", "pkg": "nsuite", "pkgpath": "n.core/nsuite",
-      "desc": "Менеджер набора: установка, статус, обновление и удаление программ",
-      "base": "/opt/n-core", "bins": ["nsuite"], "units": [],
-      "requires": ["ui"]
+      "title": "n.suite",
+      "kind": "app",
+      "dir": "n.core",
+      "pkg": "nsuite",
+      "pkgpath": "n.core/nsuite",
+      "desc": "Менеджер набора: установка, статус, обновление, проверка зависимостей и справка nhelp",
+      "base": "/opt/n-core",
+      "bins": [
+        "nsuite",
+        "nhelp"
+      ],
+      "units": [],
+      "requires": [
+        "ui"
+      ],
+      "commands": [
+        {
+          "name": "nhelp",
+          "desc": "краткая справка по всем командам набора"
+        },
+        {
+          "name": "nsuite",
+          "desc": "менеджер набора: выбор и установка программ"
+        },
+        {
+          "name": "nsuite status",
+          "desc": "что установлено и какие версии"
+        },
+        {
+          "name": "nsuite install ПРОГРАММЫ",
+          "desc": "установить программы (например: nsuite install stk exp)"
+        },
+        {
+          "name": "nsuite update",
+          "desc": "обновить установленные программы"
+        },
+        {
+          "name": "nsuite doctor [--fix]",
+          "desc": "проверить зависимости программ и доустановить недостающие"
+        },
+        {
+          "name": "nsuite remove ПРОГРАММА",
+          "desc": "удалить программу (--purge: вместе с настройками)"
+        }
+      ]
     },
     "stk": {
-      "title": "n. VPS STK", "kind": "app", "dir": "n.stk", "pkg": "stk", "pkgpath": "n.stk/stk",
-      "desc": "Пульт управления сервером: nginx, службы, порты, бэкапы, файрвол",
-      "base": "/opt/n-vps-stk", "bins": ["stk", "dummy-nginx"], "units": [],
-      "requires": ["ui"]
+      "title": "n. VPS STK",
+      "kind": "app",
+      "dir": "n.stk",
+      "pkg": "stk",
+      "pkgpath": "n.stk/stk",
+      "desc": "Пульт управления сервером: nginx, службы, порты, бэкапы, файрвол, пользователи",
+      "base": "/opt/n-vps-stk",
+      "bins": [
+        "stk",
+        "dummy-nginx"
+      ],
+      "units": [],
+      "requires": [
+        "ui"
+      ],
+      "commands": [
+        {
+          "name": "stk",
+          "desc": "главное меню пульта сервера"
+        },
+        {
+          "name": "stk whatsup",
+          "desc": "что случилось: разбор состояния сервера простыми словами"
+        },
+        {
+          "name": "stk status",
+          "desc": "состояние сервера (--live: в реальном времени)"
+        },
+        {
+          "name": "stk users",
+          "desc": "пользователи и группы: создание, удаление, блокировка, SSH-ключи"
+        },
+        {
+          "name": "stk ssh",
+          "desc": "SSH-доступ: ключи и отключение входа по паролю"
+        },
+        {
+          "name": "stk perms [ПУТЬ]",
+          "desc": "права на папки и файлы простым языком"
+        },
+        {
+          "name": "stk firewall",
+          "desc": "файрвол ufw"
+        },
+        {
+          "name": "stk backup [ИМЯ]",
+          "desc": "резервные копии"
+        },
+        {
+          "name": "stk doctor",
+          "desc": "полная проверка сервера (код выхода 1 при проблемах)"
+        },
+        {
+          "name": "dummy-nginx",
+          "desc": "сайты на nginx: мастер, запуск и остановка, HTTPS, откат конфигурации"
+        }
+      ],
+      "deps": [
+        {
+          "id": "acl",
+          "title": "acl",
+          "bin": "setfacl",
+          "apt": "acl",
+          "need": "required",
+          "default": true,
+          "why": "права на папки для отдельных людей (раздел Permissions)"
+        },
+        {
+          "id": "nginx",
+          "title": "nginx",
+          "bin": "nginx",
+          "apt": "nginx",
+          "need": "recommended",
+          "default": true,
+          "why": "сайты: dummy-nginx управляет конфигурацией nginx"
+        },
+        {
+          "id": "certbot",
+          "title": "certbot",
+          "bin": "certbot",
+          "apt": "certbot",
+          "need": "recommended",
+          "default": false,
+          "why": "бесплатные HTTPS-сертификаты Let's Encrypt для сайтов"
+        },
+        {
+          "id": "ufw",
+          "title": "ufw",
+          "bin": "ufw",
+          "apt": "ufw",
+          "need": "recommended",
+          "default": false,
+          "why": "раздел «Файрвол»"
+        },
+        {
+          "id": "git",
+          "title": "git",
+          "bin": "git",
+          "apt": "git",
+          "need": "recommended",
+          "default": true,
+          "why": "сайты из репозиториев GitHub"
+        }
+      ]
+    },
+    "exp": {
+      "title": "n.exp",
+      "kind": "app",
+      "dir": "n.exp",
+      "pkg": "nexp",
+      "pkgpath": "n.exp/nexp",
+      "desc": "Файловый менеджер в терминале: просмотр, копирование, права, архивы; удобен с телефона",
+      "base": "/opt/n-exp",
+      "bins": [
+        "nexp"
+      ],
+      "units": [],
+      "requires": [
+        "ui"
+      ],
+      "commands": [
+        {
+          "name": "nexp [ПУТЬ]",
+          "desc": "файловый менеджер (стрелки, касание, F1 или ? для подсказки)"
+        }
+      ],
+      "deps": [
+        {
+          "id": "nano",
+          "title": "nano",
+          "bin": "nano",
+          "apt": "nano",
+          "need": "recommended",
+          "default": true,
+          "why": "правка файлов из проводника (клавиша E); можно использовать свой редактор через EDITOR"
+        }
+      ]
     },
     "mail": {
-      "title": "n. mail", "kind": "app", "dir": "n.mail", "pkg": "nmail", "pkgpath": "n.mail/nmail",
+      "title": "n. mail",
+      "kind": "app",
+      "dir": "n.mail",
+      "pkg": "nmail",
+      "pkgpath": "n.mail/nmail",
       "desc": "Почтовый клиент (терминал + веб) поверх Postfix/Dovecot",
-      "base": "/opt/n-mail", "bins": ["nmail"], "units": ["n-mail.service"],
-      "requires": ["ui"],
-      "options": {"no-service": {"title": "только терминальный клиент, без веб-службы", "args": ["--no-service"]}}
+      "base": "/opt/n-mail",
+      "bins": [
+        "nmail"
+      ],
+      "units": [
+        "n-mail.service"
+      ],
+      "requires": [
+        "ui"
+      ],
+      "options": {
+        "no-service": {
+          "title": "только терминальный клиент, без веб-службы",
+          "args": [
+            "--no-service"
+          ]
+        }
+      },
+      "commands": [
+        {
+          "name": "nmail",
+          "desc": "почтовый клиент в терминале"
+        },
+        {
+          "name": "nmail setup",
+          "desc": "первичная настройка: домен, серверы, разрешённые пользователи"
+        },
+        {
+          "name": "nmail list [ПАПКА]",
+          "desc": "последние письма"
+        },
+        {
+          "name": "nmail send -t КОМУ -s ТЕМА",
+          "desc": "отправить письмо (для скриптов; текст со stdin)"
+        }
+      ],
+      "deps": [
+        {
+          "id": "dovecot",
+          "title": "dovecot-imapd",
+          "bin": "dovecot",
+          "apt": "dovecot-imapd",
+          "need": "recommended",
+          "default": false,
+          "why": "IMAP-сервер, из которого клиент читает почту (его нужно настроить отдельно)"
+        },
+        {
+          "id": "postfix",
+          "title": "postfix",
+          "bin": "postfix",
+          "apt": "postfix",
+          "need": "recommended",
+          "default": false,
+          "why": "SMTP-сервер для отправки писем (его нужно настроить отдельно)"
+        }
+      ]
     },
     "bots": {
-      "title": "n.bots", "kind": "app", "dir": "n.bots", "pkg": "nbots", "pkgpath": "n.bots/n-bots/nbots",
-      "desc": "Telegram-боты: Сторож, n.music, загрузка файлов на сайт",
-      "base": "/opt/n-suite", "bins": ["nbots"],
-      "units": ["n-bot@sentinel.service", "n-bot@music.service", "n-bot@northling.service", "n-bot@notes.service"],
-      "requires": ["ui", "proxy"]
+      "title": "n.bots",
+      "kind": "app",
+      "dir": "n.bots",
+      "pkg": "nbots",
+      "pkgpath": "n.bots/n-bots/nbots",
+      "desc": "Telegram-боты: Сторож, n.music, заметки, загрузка файлов на сайт",
+      "base": "/opt/n-suite",
+      "bins": [
+        "nbots"
+      ],
+      "units": [
+        "n-bot@sentinel.service",
+        "n-bot@music.service",
+        "n-bot@northling.service",
+        "n-bot@notes.service"
+      ],
+      "requires": [
+        "ui",
+        "proxy"
+      ],
+      "commands": [
+        {
+          "name": "nbots",
+          "desc": "менеджер ботов: токены, запуск, журналы"
+        },
+        {
+          "name": "nbots list",
+          "desc": "состояние ботов"
+        },
+        {
+          "name": "nbots start|stop|restart ID",
+          "desc": "управление службой бота"
+        },
+        {
+          "name": "nbots logs ID [N]",
+          "desc": "последние строки журнала бота"
+        },
+        {
+          "name": "nbots music setup|doctor",
+          "desc": "мастер настройки и диагностика n.music"
+        },
+        {
+          "name": "nbots proxy",
+          "desc": "общий HTTP-прокси для ботов"
+        }
+      ],
+      "deps": [
+        {
+          "id": "ffmpeg",
+          "title": "ffmpeg",
+          "bin": "ffmpeg",
+          "apt": "ffmpeg",
+          "need": "recommended",
+          "default": true,
+          "why": "n.music: обработка аудио"
+        },
+        {
+          "id": "pil",
+          "title": "python3-pil",
+          "py": "PIL",
+          "apt": "python3-pil",
+          "need": "recommended",
+          "default": true,
+          "why": "уменьшение больших картинок перед загрузкой на сайт"
+        },
+        {
+          "id": "pipx",
+          "title": "pipx",
+          "bin": "pipx",
+          "apt": "pipx",
+          "need": "recommended",
+          "default": false,
+          "why": "установка yt-dlp для n.music (nbots music setup сделает это сам)"
+        }
+      ]
     }
   }
 }

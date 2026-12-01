@@ -36,6 +36,18 @@ rm -rf "$REL"; mv "$REL.new" "$REL"
 PREV=""; [[ -L "$BASE/current" ]] && PREV="$(readlink "$BASE/current")"
 ln -sfn "$REL" "$BASE/current.new" && mv -T "$BASE/current.new" "$BASE/current"
 
+if [[ -e "$BIN/nhelp" ]] && ! grep -q "$MARK" "$BIN/nhelp" 2>/dev/null; then
+  die "$BIN/nhelp уже существует и не принадлежит n.suite. Ничего не изменено."
+fi
+
+cat > "$BIN/nhelp" <<LAUNCH
+#!/bin/sh
+$MARK
+export PYTHONPATH="$BASE/current\${PYTHONPATH:+:\$PYTHONPATH}"
+exec /usr/bin/env python3 -B -m nsuite nhelp "\$@"
+LAUNCH
+chmod 755 "$BIN/nhelp"
+
 cat > "$BIN/nsuite" <<LAUNCH
 #!/bin/sh
 $MARK
@@ -50,4 +62,4 @@ if ! "$BIN/nsuite" --selftest; then
   exit 1
 fi
 ls -1dv "$BASE"/releases/* 2>/dev/null | head -n -3 | xargs -r rm -rf
-say "Готово: команда  nsuite"
+say "Готово: команды  nsuite  и  nhelp (краткая справка)"

@@ -195,7 +195,7 @@ class CliTests(Env):
 
     def test_install_all_lists_every_app(self):
         _, out, _ = self.run_cli("install", "--all", "--dry-run")
-        for t in ("n.suite", "n. VPS STK", "n. mail", "n.bots"):
+        for t in ("n.suite", "n. VPS STK", "n.exp", "n. mail", "n.bots"):
             self.assertIn(t, out)
 
     def test_unknown_program_and_missing_args(self):
@@ -244,12 +244,12 @@ class PickerTests(Env):
     def test_interactive_picker_toggles_and_shows_plan(self):
         e = {"PYTHONPATH": os.pathsep.join([CORE, os.path.join(REPO, "n.ui")]),
              "NSUITE_ROOT": os.environ["NSUITE_ROOT"], "NSUITE_REPO": REPO}
-        # порядок в списке: 1 n.suite, 2 STK, 3 mail, 4 bots
-        screen, status, raw = drive([sys.executable, "-B", "-m", "nsuite"], ["3", "4", "3", "q"], e, rows=30, cols=100)
+        # порядок в списке: 1 n.suite, 2 STK, 3 exp, 4 mail, 5 bots
+        screen, status, raw = drive([sys.executable, "-B", "-m", "nsuite"], ["4", "5", "4", "q"], e, rows=30, cols=100)
         plain = re.sub(r"\x1b\[[0-9;?]*[ -/]*[@-~]", "", raw)
         self.assertNotIn("Traceback", plain)
         self.assertIn("Установка n.suite", plain)
-        self.assertIn("[x] n. mail", plain)     # цифра 3 отметила mail…
+        self.assertIn("[x] n. mail", plain)     # цифра 4 отметила mail…
         self.assertIn("[x] n.bots", plain)
         last = plain.rsplit("Установка n.suite", 1)[1]
         self.assertIn("[ ] n. mail", last)      # …а повторное нажатие сняло галочку
@@ -259,3 +259,63 @@ class PickerTests(Env):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HelpAndDepsTests(Env):
+    def test_nhelp_lists_every_command_of_manifest(self):
+        from nsuite import nhelp
+        text = nhelp.render(width=100)
+        for c in suite.components().values():
+            for cmd in c.get("commands", []):
+                self.assertIn(cmd["name"], text)
+        self.assertIn("nexp", nhelp.render("exp", 100))
+        self.assertIn("Нет такой программы", nhelp.render("wat", 100))
+        self.assertNotIn("nexp", nhelp.render("stk", 100))
+
+    def test_nhelp_fits_narrow_screen(self):
+        from nsuite import nhelp
+        for line in nhelp.render(width=40).splitlines():
+            self.assertLessEqual(len(line), 40, line)
+
+    def test_manifest_deps_are_complete(self):
+        for cid, c in suite.components().items():
+            for d in c.get("deps", []):
+                self.assertTrue(d.get("bin") or d.get("py"), (cid, d["id"]))
+                for k in ("apt", "need", "why", "title"):
+                    self.assertTrue(d.get(k), (cid, d["id"], k))
+                self.assertIn(d["need"], ("required", "recommended"))
+
+    def test_doctor_reports_and_fixes(self):
+        from nsuite import deps
+        pkg = os.path.join(suite.R("/opt/n-vps-stk"), "current", "stk")
+        os.makedirs(pkg)
+        with open(os.path.join(pkg, "__init__.py"), "w") as f:
+            f.write('__version__ = "1.0.0"\n')
+        calls = []
+        old = deps.apt_install
+        deps.apt_install = lambda pk, log=print: calls.append(list(pk)) or True
+        old_which = deps.shutil.which
+        deps.shutil.which = lambda n: None
+        try:
+            code, out, _ = self.run_cli("doctor")
+            self.assertEqual(code, 1); self.assertIn("acl", out); self.assertIn("doctor --fix", out)
+            code, out, _ = self.run_cli("doctor", "--fix", "-y")
+        finally:
+            deps.apt_install = old; deps.shutil.which = old_which
+        self.assertEqual(calls and sorted(calls[0]), ["acl", "git", "nginx"])  # обязательное и «по умолчанию»
+
+    def test_install_passes_yes_to_installers(self):
+        repo = os.path.join(self.tmp, "repo"); os.makedirs(repo)
+        make_fake_repo(repo)
+        for cid, c in suite.components().items():
+            if c.get("kind") != "lib":
+                with open(os.path.join(repo, c["dir"], "install.sh"), "w") as f:
+                    f.write('#!/usr/bin/env bash\necho "yes=${NSUITE_YES:-}" >> "%s/y.log"\n' % repo)
+        plan = installer.make_plan(["exp"], repo=repo)
+        self.assertTrue(installer.run_plan(plan, repo=repo, log=lambda m: None, yes=True))
+        with open(os.path.join(repo, "y.log")) as f:
+            self.assertIn("yes=1", f.read())
+
+    def test_no_emoji_outside_explorer_and_perms(self):
+        r = subprocess.run([sys.executable, os.path.join(REPO, "tools", "noemoji.py")], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)

@@ -5,6 +5,7 @@
   python3 tools/noemoji.py --fix      заменить на текст / убрать
 
 Эмодзи в n.suite не используются: ни в интерфейсе, ни в документации, ни в тестах.
+Исключение: значки папок и файлов в проводнике (n.exp) и в дереве прав (stk/perms.py): см. ALLOWED.
 Обычные символы интерфейса (стрелки ← ↑ → ↓, рамки, ● ○ ▲ ▸ ✓ ✗ ★) разрешены:
 они не входят в набор Emoji и одинаково выглядят в любом терминале, включая телефонные.
 """
@@ -38,6 +39,12 @@ TAGS = {
     "⚠": "[!]", "\U0001F6A8": "[!]", "\U0001F7E0": "[!]", "\U0001F7E1": "[~]",
     "\U0001F6D1": "[!]", "\U0001F6AB": "[x]",
 }
+# Единственное разрешённое исключение: значки папок и файлов в проводнике и в дереве прав (текстом их не передать).
+ALLOWED = {
+    "n.stk/stk/perms.py": "\U0001F4C1\U0001F4C2\U0001F4C4",
+    "n.exp/nexp/": "\U0001F4C1\U0001F4C2\U0001F4C4\U0001F517\U0001F5BC\U0001F3B5\U0001F3AC\U0001F4E6\U0001F4DD\U0001F4BE\U0001F9E9",
+    "n.exp/tests/": "\U0001F4C1\U0001F4C2\U0001F4C4\U0001F517\U0001F5BC\U0001F3B5\U0001F3AC\U0001F4E6\U0001F4DD\U0001F4BE\U0001F9E9",
+}
 SKIP_DIRS = {".git", "__pycache__", "node_modules"}
 BINARY = (".png", ".jpg", ".jpeg", ".gif", ".ico", ".woff", ".woff2", ".zip", ".gz")
 
@@ -57,9 +64,16 @@ def tracked(root: str) -> list[str]:
     return res
 
 
-def scan(text: str) -> list[tuple[int, str]]:
+def allowed_for(rel: str) -> str:
+    rel = rel.replace(os.sep, "/")
+    return "".join(v for k, v in ALLOWED.items() if rel == k or (k.endswith("/") and rel.startswith(k)))
+
+
+def scan(text: str, allow: str = "") -> list[tuple[int, str]]:
     hits = []
     for i, line in enumerate(text.split("\n"), 1):
+        if allow:
+            line = "".join(c for c in line if c not in allow)
         m = EMOJI.findall(line)
         if m:
             hits.append((i, "".join(m)))
@@ -96,11 +110,14 @@ def process(root: str, fix: bool) -> int:
             text = open(path, encoding="utf-8").read()
         except (UnicodeDecodeError, IsADirectoryError, FileNotFoundError):
             continue
-        hits = scan(text)
+        allow = allowed_for(os.path.relpath(path, root))
+        hits = scan(text, allow)
         if not hits:
             continue
         bad += len(hits)
         if fix:
+            if allow:
+                continue                                  # в разрешённых файлах автоматически не чистим
             new = fix_text(text)
             open(path, "w", encoding="utf-8").write(new)
         else:

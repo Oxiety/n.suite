@@ -522,7 +522,7 @@ def tree_lines(rows: List[Node], idx: int, top: int, h: int, w: int, compact: bo
             guides += ("   " if a.last else ("│  " if uni else "|  "))
         if n.depth:
             guides += ("└─ " if n.last else "├─ ") if uni else ("`- " if n.last else "|- ")
-        icon = ("[-] " if n.open else "[+] ") if n.is_dir else "    "
+        icon = (("\U0001F4C2 " if n.open else "\U0001F4C1 ") if uni else ("[-] " if n.open else "[+] ")) if n.is_dir else ("\U0001F4C4 " if uni else "    ")
         warn = n.mode & 0o002 and not n.mode & 0o1000 and n.is_dir or (not n.is_dir and n.mode & 0o002)
         label = guides + icon + n.name + ("/" if n.is_dir and n.name != "/" else "")
         right = "" if compact else f"{n.owner:<10.10} {mode_str(n.mode)}"
@@ -559,11 +559,12 @@ def run_tree(term: Term, start: str = "") -> None:
         cur = rows[idx]
         compact = ui.is_compact(w)
         body = [st(" Куда нужен доступ? Найдите папку или файл. ", C.dim), ""]
-        body += tree_lines(rows, idx, top, avail, w, compact)
-        info_line = f" {cur.path}"
+        info_line = f"{cur.path}"
         if cur.err:
             info_line += "  — " + cur.err
-        body += ["", st(ui.clip(info_line, w - 2), C.dim)]
+        info_lines = ui.wrap(info_line, max(w - 3, 10))[:4]
+        body += tree_lines(rows, idx, top, max(avail - (len(info_lines) - 1), 3), w, compact)
+        body += [""] + [" " + st(x, C.dim) for x in info_lines]
         term.render(frame(term, body, [("→", "раскрыть"), ("←", "свернуть"), ("Enter", "права"), ("/", "путь"), ("H", "скрытые"), ("Esc", "назад")], status, crumbs=["Права"]))
         status = None
         k = term.key(timeout=1.0)
@@ -672,7 +673,7 @@ def matrix_edit(term: Term, start: int, is_dir: bool) -> Optional[int]:
             b = "".join(ch for j, ch in enumerate("rwx") if bits & (1 << (8 - (i * 3 + j))))
             lines.append(f"{title}: {bit_words(b, is_dir)}")
         lines += ["", st("R = " + words["r"] + " · W = " + words["w"] + " · X = " + words["x"], C.dim)]
-        term.render(frame(term, [""] + [ui.clip(x, w - 2) for x in lines], [("←↑↓→", "выбор"), ("Space", "вкл/выкл"), ("Enter", "готово"), ("Esc", "отмена")], crumbs=["Права", "Тонко"]))
+        term.render(frame(term, [""] + [seg for x in lines for seg in (ui.wrap_ansi(x, w - 2))], [("←↑↓→", "выбор"), ("Space", "вкл/выкл"), ("Enter", "готово"), ("Esc", "отмена")], crumbs=["Права", "Тонко"]))
         k = term.key(timeout=1.0)
         if k is None or k == "resize":
             continue
@@ -789,7 +790,7 @@ def handle(term: Term, info: Info, action: str) -> Optional[Tuple[str, str]]:
             return ("warn", "Проверьте доступ ещё раз (пункт «Проверить доступ»)")
         return ("ok", f"{user} получил доступ" + (f": читать {'✓' if chk['read'] else '✗'}, менять {'✓' if chk['write'] else '✗'}" if chk["read"] is not None else ""))
     if action == "p":
-        v = menu(term, "Готовый режим", [(k, lab, desc[:40]) for k, lab, _m, desc, _d in PRESETS], subtitle=["Выберите, кто что может:"], width=100)
+        v = menu(term, "Готовый режим", [(k, lab, desc) for k, lab, _m, desc, _d in PRESETS], subtitle=["Выберите, кто что может:"], width=100)
         if not v:
             return None
         _k, lab, (dm, fm), desc, danger = next(x for x in PRESETS if x[0] == v)

@@ -180,7 +180,7 @@ def run_view(term: Term) -> None:
             message(term, "Готово", ["Содержимое распаковано сюда:", "", st(msg, C.acc, bold=True), "",
                                      "Проверьте файлы и скопируйте нужное на место вручную."], "ok")
             return ("ok", "Распаковано.")
-        return ("err", msg[:100])
+        return ("err", msg)
 
     def delete(term: Term, row):
         if not confirm(term, [f"Удалить архив {row['name']}?", "Это нельзя отменить."], "Удаление", danger=True, yes="Удалить", no="Отмена"):

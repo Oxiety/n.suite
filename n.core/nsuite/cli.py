@@ -8,7 +8,7 @@ from typing import List, Optional
 
 from nui import suite
 
-from . import PRODUCT, __version__, installer
+from . import PRODUCT, __version__, deps, installer, nhelp
 
 HELP = f"""{PRODUCT} {__version__} — менеджер набора программ
 
@@ -19,6 +19,8 @@ HELP = f"""{PRODUCT} {__version__} — менеджер набора прогр�
   nsuite install --all        поставить всё
   nsuite update [программы]   обновить установленные, у которых версия в репозитории новее
   nsuite remove mail [--purge]
+  nsuite doctor [--fix] [-y]  проверить зависимости программ; --fix доустанавливает недостающее
+  nhelp [программа]           краткая справка по всем командам набора
 
 Опции install/update:  -o mail:no-service   только терминальный клиент без веб-службы
                        -y   не спрашивать подтверждение     --dry-run   только показать план
@@ -88,9 +90,55 @@ def _do_install(ids: List[str], options: List[str], yes: bool, dry: bool, only_c
     if not yes and not _ask("\nПродолжить?"):
         print("Отменено.")
         return 1
-    ok = installer.run_plan(plan, repo=repo)
+    if not _ensure_deps([s.id for s in plan if s.runs], yes):
+        print("Установка остановлена: не хватает обязательных зависимостей.", file=sys.stderr)
+        return 1
+    ok = installer.run_plan(plan, repo=repo, yes=yes)
     print("\nГотово." if ok else "\nНе всё удалось — см. сообщения выше.")
     return 0 if ok else 1
+
+
+def _ensure_deps(ids: List[str], yes: bool) -> bool:
+    """Доустанавливает зависимости выбранных программ. False — не хватает обязательного."""
+    todo = deps.missing(ids)
+    if not todo:
+        return True
+    print("\nЗависимости:")
+    for d in todo:
+        print(f"  {'[!]' if d.required else '[ ]'} {d.title:<14} {'обязательно' if d.required else 'по желанию'}: {d.why}")
+    pick = deps.to_install(todo)
+    if not yes:
+        pick = [d for d in todo if d.required or (d.default and _ask(f"Установить {d.title}?"))]
+    ok = deps.apt_install([d.apt for d in pick])
+    left = [d for d in deps.missing(ids) if d.required]
+    for d in left:
+        print(f"! Нет обязательной зависимости: {d.title}. Установите: sudo apt-get install {d.apt}", file=sys.stderr)
+    return not left if ok or not left else False
+
+
+def cmd_doctor(fix: bool, yes: bool) -> int:
+    installed = [k for k, s in suite.detect(False).items() if s.installed and suite.components()[k].get("kind") != "lib"]
+    if not installed:
+        print("Установленных программ набора не найдено.")
+        return 0
+    lines = deps.report(installed)
+    print("\n".join(lines) if lines else "Зависимостей нет.")
+    todo = deps.missing(installed)
+    if not todo:
+        print("\nВсё на месте.")
+        return 0
+    req = [d for d in todo if d.required]
+    if not fix:
+        print(f"\nНе хватает: {', '.join(d.title for d in todo)}. Доустановить:  sudo nsuite doctor --fix")
+        return 1 if req else 0
+    if not _is_root():
+        print("\nДоустановка требует root:  sudo nsuite doctor --fix", file=sys.stderr)
+        return 1
+    pick = deps.to_install(todo) if yes else [d for d in todo if _ask(f"Установить {d.title}?")]
+    deps.apt_install([d.apt for d in pick])
+    left = deps.missing(installed)
+    print("\nГотово." if not left else f"\nОсталось: {', '.join(d.title for d in left)}.")
+    return 1 if any(d.required for d in left) else 0
 
 
 def pick_interactive() -> Optional[List[str]]:
@@ -114,7 +162,7 @@ def pick_interactive() -> Optional[List[str]]:
                 tag = f"  (стоит {st.version})" if st.installed else ""
                 items.append((str(i), f"[{'x' if cid in sel else ' '}] {comps[cid]['title']}{tag}", comps[cid]["desc"]))
             items += [("a", "Выбрать всё / снять", ""), ("i", "Установить выбранное", ""), ("q", "Выход", "")]
-            sub = ["Цифрами отмечай программы, потом I — установка.",
+            sub = ["Отметьте программы цифрами или касанием, затем выберите «Установить» (I).",
                    "Библиотека n.ui ставится вместе с любой программой."]
             k = ui.menu(term, "Установка n.suite", items, subtitle=sub, selected=idx, width=96)
             if k in (None, "q"):
@@ -135,6 +183,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     if argv and argv[0] in ("-h", "--help", "help"):
         print(HELP)
         return 0
+    if argv and argv[0] == "nhelp":
+        return nhelp.main(argv[1:])
     if argv and argv[0] in ("-V", "--version", "version"):
         print(f"{PRODUCT} {__version__}  (n.ui {suite.detect(False)['ui'].version})")
         return 0
@@ -166,6 +216,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("-y", "--yes", action="store_true")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--purge", action="store_true")
+    ap.add_argument("--fix", action="store_true")
     try:
         a = ap.parse_args(rest)
     except SystemExit:
@@ -176,6 +227,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         return cmd_status()
     if cmd == "list":
         return cmd_list()
+    if cmd == "doctor":
+        return cmd_doctor(a.fix, a.yes)
     if cmd == "dirs":      # для частичной загрузки репозитория (get.sh)
         try:
             print(" ".join(installer.needed_dirs(apps if a.all else a.ids)))

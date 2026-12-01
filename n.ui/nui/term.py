@@ -238,21 +238,41 @@ def pad(s: str, w: int, align: str = "l") -> str:
     return s + " " * gap
 
 
+def _split_cells(word: str, n: int) -> Tuple[str, str]:
+    """Делит слово так, чтобы голова занимала не больше n ячеек (широкие символы считаются за две)."""
+    used = 0
+    for i, ch in enumerate(word):
+        c = cw(ch)
+        if used + c > n:
+            return word[:i], word[i:]
+        used += c
+    return word, ""
+
+
 def wrap(text: str, width: int) -> List[str]:
-    """Перенос обычного текста по словам (без ANSI)."""
+    """Перенос обычного текста по словам (без ANSI). Слишком длинное слово режется по ширине экрана:
+    сначала оно дописывается в остаток текущей строки, так что значок перед длинным именем не остаётся один."""
+    width = max(width, 1)
     out: List[str] = []
     for para in text.split("\n"):
         line = ""
         for word in para.split(" "):
             if vlen(line) + vlen(word) + (1 if line else 0) <= width:
                 line = (line + " " + word) if line else word
-            else:
-                if line:
-                    out.append(line)
-                while vlen(word) > width:
-                    out.append(word[:width])
-                    word = word[width:]
-                line = word
+                continue
+            if vlen(word) > width and line and width - vlen(line) - 1 >= 4:
+                head, word = _split_cells(word, width - vlen(line) - 1)
+                out.append(line + " " + head)
+                line = ""
+            elif line:
+                out.append(line)
+                line = ""
+            while vlen(word) > width:
+                head, word = _split_cells(word, width)
+                if not head:
+                    head, word = word[:1], word[1:]
+                out.append(head)
+            line = word
         out.append(line)
     return out
 
@@ -753,7 +773,7 @@ def menu(term: Term, title: str, items: Sequence[MenuItem], subtitle: Sequence[s
             dw = max(bw - 4 - (5 + lw) - 1, 0)
             hints_eff = hints or [("↑↓", "выбор"), ("Enter", "открыть"), ("Esc", "назад")]
             avail = h - 4 - footer_extra(term, hints_eff, status)
-            sub = list(subtitle)
+            sub = [seg for ln in subtitle for seg in (wrap(ln, bw - 4) if vlen(ln) > bw - 4 and "\x1b" not in ln else [ln])]
             sub_n = len(sub) + (1 if sub else 0)
             fixed = len(banner) + 1
             max_rows = max(avail - fixed - 2 - sub_n, 3)
@@ -1223,6 +1243,9 @@ def list_view(term: Term, title: str, columns: Sequence[Col], load: Callable[[],
                     if i == sel and on_enter:
                         cur = view[sel]
                         status = _run_action(term, lambda: on_enter(term, cur))
+                        if isinstance(status, tuple) and status[0] == "top":
+                            sel, off, flt = 0, 0, ""
+                            status = ("info", status[1]) if status[1] else None
                         rows = _refresh(rows, load, ident, cur)
                     else:
                         sel = i
@@ -1258,6 +1281,9 @@ def list_view(term: Term, title: str, columns: Sequence[Col], load: Callable[[],
             elif k == "enter" and on_enter and view:
                 cur = view[sel]
                 status = _run_action(term, lambda: on_enter(term, cur))
+                if isinstance(status, tuple) and status[0] == "top":     # «наверх»: список сменился целиком (например, открыта другая папка)
+                    sel, off, flt = 0, 0, ""
+                    status = ("info", status[1]) if status[1] else None
                 rows = _refresh(rows, load, ident, cur)
             elif kk in act_map or k in act_map:
                 a = act_map.get(kk) or act_map.get(k)
@@ -1271,6 +1297,9 @@ def list_view(term: Term, title: str, columns: Sequence[Col], load: Callable[[],
                 if res == "quit":
                     return
                 status = res
+                if isinstance(status, tuple) and status[0] == "top":     # «наверх»: список сменился целиком (например, открыта другая папка)
+                    sel, off, flt = 0, 0, ""
+                    status = ("info", status[1]) if status[1] else None
                 rows = _refresh(rows, load, ident, cur)
                 last = time.time()
 
