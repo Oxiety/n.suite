@@ -99,7 +99,7 @@ def cli(args: List[str]) -> int:
     for u in names:
         ok, why = check(u)
         if not ok:
-            print(f"✗ {u}: {why}", file=sys.stderr)
+            print(f"✖ {u}: {why}", file=sys.stderr)
             bad = True
     if bad:
         return 1
@@ -107,7 +107,7 @@ def cli(args: List[str]) -> int:
         have = {ln.split()[0] for ln in core.run(["systemctl", "list-unit-files", "--type=service", "--no-legend", "--plain", "--no-pager"]).out.splitlines() if ln.split()}
         missing = [u for u in names if u not in have and not u.endswith("@.service") and "@" not in u]
         if missing:
-            print("✗ Таких служб нет в системе: " + ", ".join(missing), file=sys.stderr)
+            print("✖ Таких служб нет в системе: " + ", ".join(missing), file=sys.stderr)
             return 1
     final = apply((cur if add else []) + names)
     print("Готово. Сторож может перезапускать: " + ", ".join(final))

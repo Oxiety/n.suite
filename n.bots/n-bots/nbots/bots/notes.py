@@ -19,7 +19,7 @@ from ..tg import TgError, TgNetError, esc, kb
 from ..when import describe_repeat, human, next_repeat, parse_when
 
 PAGE = 8
-ATTACH = {"photo": "фото", "document": "файл", "voice": "голосовое", "audio": "аудио", "video": "видео", "video_note": "кружок", "animation": "гифка"}
+ATTACH = {"photo": "🖼 фото", "document": "📎 файл", "voice": "🎤 голосовое", "audio": "🎵 аудио", "video": "🎬 видео", "video_note": "⭕ кружок", "animation": "🎞 гифка"}
 SEND = {"photo": ("sendPhoto", "photo"), "document": ("sendDocument", "document"), "voice": ("sendVoice", "voice"),
         "audio": ("sendAudio", "audio"), "video": ("sendVideo", "video"), "video_note": ("sendVideoNote", "video_note"),
         "animation": ("sendAnimation", "animation")}
@@ -66,7 +66,7 @@ class Store:
 
 
 def title_of(n: Dict[str, Any], width: int = 40) -> str:
-    t = re.sub(r"\s+", " ", n["text"]).strip() or (f"[{ATTACH.get((n.get('att') or {}).get('kind', ''), 'файл')}]")
+    t = re.sub(r"\s+", " ", n["text"]).strip() or (f"[{ATTACH.get((n.get('att') or {}).get('kind', ''), '📎 файл')}]")
     return t if len(t) <= width else t[:width - 1] + "…"
 
 
@@ -75,32 +75,32 @@ class Notes(Bot):
     title = "Заметки"
     COMMANDS = [("menu", "показать кнопки"), ("new", "новая заметка"), ("list", "все заметки"),
                 ("reminders", "напоминания"), ("id", "мой Telegram ID")]
-    MENU = [["Новая", "Заметки"], ["Напоминания", "Поиск"], ["Теги", "Ещё"]]
-    BUTTONS = {"Новая": "cmd_new", "Заметки": "cmd_list", "Напоминания": "cmd_reminders", "Поиск": "cmd_search",
-               "Теги": "cmd_tags", "Ещё": "cmd_more"}
+    MENU = [["➕ Новая", "📋 Заметки"], ["⏰ Напоминания", "🔎 Поиск"], ["🏷 Теги", "⚙️ Ещё"]]
+    BUTTONS = {"➕ Новая": "cmd_new", "📋 Заметки": "cmd_list", "⏰ Напоминания": "cmd_reminders", "🔎 Поиск": "cmd_search",
+               "🏷 Теги": "cmd_tags", "⚙️ Ещё": "cmd_more"}
     PLACEHOLDER = "Напишите заметку"
     tick_interval = 20
 
     PHRASES = {
-        "welcome": ["Здравствуйте! Это блокнот: пишите сюда мысли, отправляйте фото, файлы и голосовые, и я всё сохраню.\n"
-                    "Если написать «напомни завтра в 9 купить молоко», я ещё и напомню вовремя."],
-        "saved": ["Записано (№{id})", "Готово, заметка сохранена (№{id})", "Сохранено (№{id})"],
+        "welcome": ["Здравствуйте! Это блокнот 📝 : пишите сюда мысли, отправляйте фото, файлы и голосовые, и я всё сохраню.\n"
+                    "Если написать «напомни завтра в 9 купить молоко», я ещё и напомню вовремя ⏰"],
+        "saved": ["📝 Записано (№{id})", "📝 Готово, заметка сохранена (№{id})", "📝 Сохранено (№{id})"],
         "ask_new": ["Что записать? Подойдёт текст, фото, файл или голосовое. Теги добавляются через #, например #идеи."],
-        "ask_when": ["Когда напомнить? Выберите кнопкой или напишите обычными словами:\n"
+        "ask_when": ["⏰ Когда напомнить? Выберите кнопкой или напишите обычными словами:\n"
                      "<i>через 20 минут · завтра в 9 · в пятницу в 19:00 · 5.12 в 18:30 · каждый понедельник в 10</i>"],
-        "when_fail": ["Не удалось понять время. Попробуйте так: «через 30 минут», «завтра в 9», «в пятницу в 19:00» или «каждый день в 8:30»."],
-        "rem_set": ["Напомню {when}."],
-        "rem_set_rep": ["Буду напоминать {when}."],
-        "fire": ["<b>Напоминаю!</b>"],
-        "fire_late": ["<b>Напоминаю!</b> <i>(с опозданием на {late}: бот был недоступен)</i>"],
-        "empty": ["Пока пусто. Напишите что-нибудь, и здесь появится заметка."],
-        "no_rem": ["Напоминаний нет. Откройте заметку и нажмите «Напомнить»."],
-        "none_found": ["Ничего не найдено."],
+        "when_fail": ["Не удалось понять  🤔 время. Попробуйте так: «через 30 минут», «завтра в 9», «в пятницу в 19:00» или «каждый день в 8:30»."],
+        "rem_set": ["⏰ Напомню {when}."],
+        "rem_set_rep": ["⏰ Буду напоминать {when}."],
+        "fire": ["⏰ <b>Напоминаю!</b>"],
+        "fire_late": ["⏰ <b>Напоминаю!</b> <i>(с опозданием на {late}: бот был недоступен)</i>"],
+        "empty": ["Пока пусто. Напишите что-нибудь, и здесь появится заметка ✨"],
+        "no_rem": ["Напоминаний нет. Откройте заметку и нажмите «⏰ Напомнить»."],
+        "none_found": ["Ничего не найдено 🤷"],
         "ask_search": ["Что искать? Напишите слово или фразу."],
         "ask_edit": ["Отправьте новый текст заметки:"],
         "ask_tz": ["Отправьте часовой пояс, например <code>Europe/Berlin</code> или <code>America/New_York</code>:"],
         "tz_bad": ["Такой часовой пояс не найден. Формат: <code>Europe/Berlin</code>."],
-        "deleted": ["Заметка удалена."], "done": ["[ok] Отмечено как выполненное."],
+        "deleted": ["🗑 Заметка удалена."], "done": ["✅ Отмечено как выполненное."],
     }
 
     def __init__(self, *a: Any, **k: Any) -> None:
@@ -135,22 +135,22 @@ class Notes(Bot):
 
     # — карточка заметки —
     def card_text(self, n: Dict[str, Any]) -> str:
-        head = ("[закреплено] " if n.get("pin") else "") + ("[ok] " if n.get("done") else "")
-        body = esc(n["text"]) if n["text"] else f"<i>[{ATTACH.get((n.get('att') or {}).get('kind', ''), 'файл')}] вложение без подписи</i>"
+        head = ("📌 " if n.get("pin") else "") + ("✅ " if n.get("done") else "")
+        body = esc(n["text"]) if n["text"] else f"<i>[{ATTACH.get((n.get('att') or {}).get('kind', ''), '📎 файл')}] вложение без подписи</i>"
         lines = [f"{head}<b>№{n['id']}</b>\n{body}"]
         if n.get("tags"):
-            lines.append("Теги: " + " ".join("#" + esc(t) for t in n["tags"]))
+            lines.append("🏷 Теги: " + " ".join("#" + esc(t) for t in n["tags"]))
         if n.get("rem"):
-            lines.append("Напоминание: " + esc(self.fmt_when(n)))
+            lines.append("⏰ Напоминание: " + esc(self.fmt_when(n)))
         lines.append("<i>создана " + dt.datetime.fromtimestamp(n["ts"], self.tz()).strftime("%d.%m.%Y %H:%M") + "</i>")
         return "\n".join(lines)[:1000]
 
     def card_markup(self, n: Dict[str, Any]) -> Dict[str, Any]:
         i = n["id"]
-        return kb([[("Напомнить" if not n.get("rem") else "Снять напоминание", f"nr:{i}" if not n.get("rem") else f"nc:{i}"),
-                    ("Открепить" if n.get("pin") else "Закрепить", f"np:{i}")],
-                   [("Править", f"ne:{i}"), ("Теги", f"ng:{i}"), ("← Вернуть" if n.get("done") else "Готово", f"nd:{i}")],
-                   [("Удалить", f"nx:{i}"), ("◂ К списку", "l:0")]])
+        return kb([[("⏰ Напомнить" if not n.get("rem") else "🔕 Снять напоминание", f"nr:{i}" if not n.get("rem") else f"nc:{i}"),
+                    ("📍 Открепить" if n.get("pin") else "📌 Закрепить", f"np:{i}")],
+                   [("✏️ Править", f"ne:{i}"), ("🏷 Теги", f"ng:{i}"), ("↩️← Вернуть" if n.get("done") else "✅ Готово", f"nd:{i}")],
+                   [("🗑 Удалить", f"nx:{i}"), ("◀️ К списку", "l:0")]])
 
     def show_card(self, chat: int, n: Dict[str, Any], mid: Optional[int] = None) -> None:
         text, mk = self.card_text(n), self.card_markup(n)
@@ -204,8 +204,8 @@ class Notes(Bot):
             key = "rem_set_rep" if reminder.repeat else "rem_set"
             self.say(chat, self.v("saved", id=n["id"]) + "\n" + self.v(key, when=esc(self.fmt_when(n))), self.card_markup(n))
         else:
-            self.say(chat, self.v("saved", id=n["id"]), kb([[("Напомнить", f"nr:{n['id']}"), ("Теги", f"ng:{n['id']}"),
-                                                              ("Удалить", f"nx:{n['id']}")]]))
+            self.say(chat, self.v("saved", id=n["id"]), kb([[("⏰ Напомнить", f"nr:{n['id']}"), ("🏷 Теги", f"ng:{n['id']}"),
+                                                              ("🗑 Удалить", f"nx:{n['id']}")]]))
 
     def set_reminder(self, n: Dict[str, Any], at: dt.datetime, repeat: Optional[Dict[str, Any]] = None) -> None:
         with self.store.lock:
@@ -228,16 +228,16 @@ class Notes(Bot):
         page = max(0, min(page, pages - 1))
         rows = []
         for n in ids[page * PAGE:(page + 1) * PAGE]:
-            mark = ("[закреп] " if n.get("pin") else "") + ("[напом.] " if n.get("rem") else "") + ("[готово] " if n.get("done") else "")
+            mark = ("📌 " if n.get("pin") else "") + ("⏰ " if n.get("rem") else "") + ("✅ " if n.get("done") else "")
             att = ("[" + ATTACH[(n.get("att") or {}).get("kind", "")] + "] ") if (n.get("att") or {}).get("kind", "") in ATTACH else ""
             rows.append([(f"{mark}{att}{title_of(n, 44)}".strip(), f"n:{n['id']}")])
         if pages > 1:
             nav = []
             if page > 0:
-                nav.append(("◂", f"{prefix}:{page - 1}"))
+                nav.append(("◀️", f"{prefix}:{page - 1}"))
             nav.append((f"{page + 1}/{pages}", "noop"))
             if page < pages - 1:
-                nav.append(("▸", f"{prefix}:{page + 1}"))
+                nav.append(("▶️", f"{prefix}:{page + 1}"))
             rows.append(nav)
         text = f"{title}\n<i>Всего: {len(ids)}</i>"
         if mid:
@@ -254,7 +254,7 @@ class Notes(Bot):
             self.say(msg["chat"]["id"], self.v("empty"))
             return
         self.lastq[msg["chat"]["id"]] = [n["id"] for n in items]
-        self.list_view(msg["chat"]["id"], items, 0, "l", "<b>Заметки</b>")
+        self.list_view(msg["chat"]["id"], items, 0, "l", "📋 <b>Заметки</b>")
 
     def reminders(self) -> List[Dict[str, Any]]:
         return sorted([n for n in self.store.all() if n.get("rem")], key=lambda n: n["rem"]["at"])
@@ -264,7 +264,7 @@ class Notes(Bot):
         if not items:
             self.say(msg["chat"]["id"], self.v("no_rem"))
             return
-        self.list_view(msg["chat"]["id"], items, 0, "lr", "<b>Напоминания</b>")
+        self.list_view(msg["chat"]["id"], items, 0, "lr", "⏰ <b>Напоминания</b>")
 
     def cmd_search(self, msg: Dict[str, Any], args: str) -> None:
         if args.strip():
@@ -279,7 +279,7 @@ class Notes(Bot):
             self.say(chat, self.v("none_found"))
             return
         found.sort(key=lambda n: -n["ts"])
-        self.list_view(chat, found, 0, "ls", f"<b>«{esc(q[:30])}»</b>")
+        self.list_view(chat, found, 0, "ls", f"🔎 <b>«{esc(q[:30])}»</b>")
         self._search[chat] = found
 
     def tags(self) -> List[Tuple[str, int]]:
@@ -292,16 +292,16 @@ class Notes(Bot):
     def cmd_tags(self, msg: Dict[str, Any], args: str) -> None:
         tg = self.tags()
         if not tg:
-            self.say(msg["chat"]["id"], "Тегов пока нет. Добавьте в заметку слово с решёткой, например #идеи.")
+            self.say(msg["chat"]["id"], "Тегов пока нет. Добавьте в заметку слово с решёткой, например #идеи 🏷")
             return
         rows = [[(f"#{t} · {c}", f"lt:{t}:0")] for t, c in tg[:30]]
-        self.say(msg["chat"]["id"], "<b>Теги</b>", kb(rows))
+        self.say(msg["chat"]["id"], "🏷 <b>Теги</b>", kb(rows))
 
     def cmd_more(self, msg: Dict[str, Any], args: str) -> None:
         done = sum(1 for n in self.store.all() if n.get("done"))
-        self.say(msg["chat"]["id"], f"<b>Ещё</b>\nЧасовой пояс: <code>{esc(str(self.tz()))}</code>",
-                 kb([[("Выполненные", "ld:0"), ("Экспорт в файл", "ex")],
-                     [("Часовой пояс", "tz"), (f"Удалить выполненные ({done})", "cd")]]))
+        self.say(msg["chat"]["id"], f"⚙️ <b>Ещё</b>\nЧасовой пояс: <code>{esc(str(self.tz()))}</code>",
+                 kb([[("✅ Выполненные", "ld:0"), ("📤 Экспорт в файл", "ex")],
+                     [("🌍 Часовой пояс", "tz"), (f"🧹 Удалить выполненные ({done})", "cd")]]))
 
     # — ответы на вопросы —
     def on_state(self, msg: Dict[str, Any], st: Dict[str, Any]) -> None:
@@ -352,7 +352,7 @@ class Notes(Bot):
                 return
             self.state.pop(user, None)
             self.prefs.set("tz", text)
-            self.say(chat, f"Готово. Часовой пояс: <code>{esc(text)}</code>.")
+            self.say(chat, f"Готово. Часовой пояс: <code>{esc(text)}</code> 🌍")
 
     # — нажатия —
     def on_callback(self, cb: Dict[str, Any]) -> None:
@@ -370,9 +370,9 @@ class Notes(Bot):
         elif k == "n" and n:
             self.show_card(chat, n, None)
         elif k == "nr" and n:
-            self.say(chat, self.v("ask_when"), kb([[("Через 10 минут", f"nq:{n['id']}:600"), ("Через час", f"nq:{n['id']}:3600")],
-                                                  [("Сегодня 19:00", f"nt:{n['id']}:19"), ("Завтра 9:00", f"nm:{n['id']}")],
-                                                  [("Ввести вручную", f"nw:{n['id']}")]]))
+            self.say(chat, self.v("ask_when"), kb([[("⏱ Через 10 минут", f"nq:{n['id']}:600"), ("⏱ Через час", f"nq:{n['id']}:3600")],
+                                                  [("🌆 Сегодня 19:00", f"nt:{n['id']}:19"), ("🌅 Завтра 9:00", f"nm:{n['id']}")],
+                                                  [("✏️ Ввести вручную", f"nw:{n['id']}")]]))
         elif k == "nq" and n:
             self.quick(chat, n, self.now() + dt.timedelta(seconds=int(p[2])))
         elif k == "nt" and n:
@@ -404,7 +404,7 @@ class Notes(Bot):
         elif k == "ng" and n:
             self.ask(chat, user, "Отправьте теги через пробел, например: <code>идеи работа</code>. Чтобы очистить, отправьте «-».", kind="tags", id=n["id"])
         elif k == "nx" and n:
-            self.say(chat, f"Точно удалить заметку №{n['id']}?", kb([[("Да, удалить", f"ny:{n['id']}"), ("Нет", f"n:{n['id']}")]]))
+            self.say(chat, f"Точно удалить заметку №{n['id']}?", kb([[("🗑 Да, удалить", f"ny:{n['id']}"), ("Нет", f"n:{n['id']}")]]))
         elif k == "ny":
             self.store.delete(int(p[1]))
             self.say(chat, self.v("deleted"))
@@ -415,10 +415,10 @@ class Notes(Bot):
             self.edit_plain(chat, mid, self.v("done"))
         elif k == "rs" and n:                             # отложить
             self.set_reminder(n, self.now() + dt.timedelta(seconds=int(p[2])), None)
-            self.edit_plain(chat, mid, "Хорошо, напомню " + esc(self.fmt_when(n)) + ".")
+            self.edit_plain(chat, mid, "💤 Хорошо, напомню " + esc(self.fmt_when(n)) + ".")
         elif k == "rm" and n:
             self.set_reminder(n, (self.now() + dt.timedelta(days=1)).replace(hour=9, minute=0, second=0, microsecond=0), None)
-            self.edit_plain(chat, mid, "Напомню " + esc(self.fmt_when(n)) + ".")
+            self.edit_plain(chat, mid, "🌅 Напомню " + esc(self.fmt_when(n)) + ".")
         elif k == "ex":
             self.export(chat)
         elif k == "tz":
@@ -428,7 +428,7 @@ class Notes(Bot):
                 before = len(self.store.data["notes"])
                 self.store.data["notes"] = [x for x in self.store.data["notes"] if not x.get("done")]
                 self.store.save()
-            self.say(chat, f"Удалено выполненных: {before - len(self.store.data['notes'])}")
+            self.say(chat, f"🧹 Удалено выполненных: {before - len(self.store.data['notes'])}")
 
     def quick(self, chat: int, n: Dict[str, Any], at: dt.datetime) -> None:
         self.set_reminder(n, at.replace(second=0, microsecond=0), None)
@@ -442,31 +442,31 @@ class Notes(Bot):
 
     def on_list(self, k: str, p: List[str], chat: int, mid: int) -> None:
         if k == "l":
-            self.list_view(chat, self.visible(), int(p[1]), "l", "<b>Заметки</b>", mid)
+            self.list_view(chat, self.visible(), int(p[1]), "l", "📋 <b>Заметки</b>", mid)
         elif k == "lr":
-            self.list_view(chat, self.reminders(), int(p[1]), "lr", "<b>Напоминания</b>", mid)
+            self.list_view(chat, self.reminders(), int(p[1]), "lr", "⏰ <b>Напоминания</b>", mid)
         elif k == "ls":
-            self.list_view(chat, self._search.get(chat, []), int(p[1]), "ls", "<b>Результаты</b>", mid)
+            self.list_view(chat, self._search.get(chat, []), int(p[1]), "ls", "🔎 <b>Результаты</b>", mid)
         elif k == "ld":
             done = sorted([n for n in self.store.all() if n.get("done")], key=lambda n: -n["ts"])
             if done:
-                self.list_view(chat, done, int(p[1]), "ld", "[ok] <b>Выполненные</b>", mid)
+                self.list_view(chat, done, int(p[1]), "ld", "✅ <b>Выполненные</b>", mid)
             else:
                 self.say(chat, "Выполненных пока нет.")
         elif k == "lt":
             tag = p[1]
             items = sorted([n for n in self.store.all() if tag in n.get("tags", [])], key=lambda n: -n["ts"])
             self._search[chat] = items
-            self.list_view(chat, items, int(p[2]), "ls", f"<b>#{esc(tag)}</b>", mid if int(p[2]) else None)
+            self.list_view(chat, items, int(p[2]), "ls", f"🏷 <b>#{esc(tag)}</b>", mid if int(p[2]) else None)
 
     def export(self, chat: int) -> None:
         lines = ["# Заметки", ""]
         for n in sorted(self.store.all(), key=lambda x: x["ts"]):
             when = dt.datetime.fromtimestamp(n["ts"], self.tz()).strftime("%Y-%m-%d %H:%M")
-            lines += [f"## №{n['id']} · {when}" + (" ·" if n.get("done") else ""), n["text"] or "(вложение)", ""]
+            lines += [f"## №{n['id']} · {when}" + (" · ✅" if n.get("done") else ""), n["text"] or "(вложение)", ""]
             if n.get("rem"):
-                lines += [f"{self.fmt_when(n)}", ""]
-        self.tg.send_document(chat, ("notes.md", "\n".join(lines).encode()), "Все ваши заметки")
+                lines += [f"⏰ {self.fmt_when(n)}", ""]
+        self.tg.send_document(chat, ("notes.md", "\n".join(lines).encode()), "📤 Все ваши заметки")
 
     # — напоминания —
     def tick(self) -> None:
@@ -479,7 +479,7 @@ class Notes(Bot):
             txt = self.v("fire_late", late=self.human_late(late)) if late > 150 else self.v("fire")
             body = txt + "\n\n" + (esc(n["text"]) or "<i>вложение</i>")
             i = n["id"]
-            mk = kb([[("Готово", f"rd:{i}"), ("+10 мин", f"rs:{i}:600")], [("+1 час", f"rs:{i}:3600"), ("Завтра", f"rm:{i}")]])
+            mk = kb([[("✅ Готово", f"rd:{i}"), ("💤 +10 мин", f"rs:{i}:600")], [("💤 +1 час", f"rs:{i}:3600"), ("🌅 Завтра", f"rm:{i}")]])
             try:
                 for uid in self.owners():
                     self.tg.send_message(uid, body, mk)

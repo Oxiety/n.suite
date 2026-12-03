@@ -29,7 +29,7 @@ class Bot:
     MENU: List[List[str]] = []                    # постоянная клавиатура: строки подписей кнопок
     BUTTONS: Dict[str, str] = {}                  # подпись кнопки -> имя метода (cmd_*), вызывается как fn(msg, "")
     PLACEHOLDER = ""                              # подсказка в поле ввода
-    WELCOME = "Выберите действие кнопкой внизу"
+    WELCOME = "Выберите действие кнопкой внизу 👇"
     PHRASES: Dict[str, Phrase] = {}               # фразы бота (см. voice.py); общие берутся из voice.BASE
 
     def __init__(self, cfg: BotConfig, tg: Telegram) -> None:
@@ -75,7 +75,7 @@ class Bot:
         """Задать вопрос и запомнить, что следующее сообщение — ответ на него."""
         self.state[user] = state
         rows = list((markup or {}).get("inline_keyboard", []))
-        rows.append([{"text": "✗ Отмена", "callback_data": "x:cancel"}])
+        rows.append([{"text": "✖️ Отмена", "callback_data": "x:cancel"}])
         self.say(chat_id, prompt, {"inline_keyboard": rows})
 
     def notify_owners(self, text: str, silent: bool = False, markup: Optional[Dict[str, Any]] = None) -> None:

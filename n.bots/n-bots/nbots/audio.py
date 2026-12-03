@@ -313,7 +313,7 @@ class Engine:
                               "by": d.get("channel") or d.get("uploader") or ""})
         self.log(f"[perf] search ms={int((time.time() - t0) * 1000)} results={len(items)} ok={r.ok}")
         if not items:
-            raise EngineError("Ничего не нашлось" if r.ok else self.explain(r.err))
+            raise EngineError("Ничего не нашлось 🤷" if r.ok else self.explain(r.err))
         for it in items:
             self.put_meta(it["id"], it["title"], it["by"], it["dur"])
         self._update("search.json", lambda d: d.__setitem__(key, {"ts": int(time.time()), "items": items}), 300)
