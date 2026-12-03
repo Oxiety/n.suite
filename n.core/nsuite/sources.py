@@ -48,7 +48,8 @@ def current_root() -> str:
 def _git(args: List[str], cwd: Optional[str] = None) -> None:
     if not shutil.which("git"):
         raise SourceError("Не найден git (sudo apt install git) — без него нельзя докачать программы.")
-    r = subprocess.run(["git"] + args, cwd=cwd, capture_output=True, text=True)
+    # кэш может принадлежать другому пользователю (sudo и обычный вход): без этого git отвечает «dubious ownership»
+    r = subprocess.run(["git", "-c", "safe.directory=*"] + args, cwd=cwd, capture_output=True, text=True)
     if r.returncode != 0:
         raise SourceError((r.stderr or r.stdout).strip().splitlines()[-1] if (r.stderr or r.stdout).strip()
                           else f"git {' '.join(args[:2])}: код {r.returncode}")
