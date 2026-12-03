@@ -597,7 +597,7 @@ class Sentinel(Bot):
     # — настройки в чате —
     def settings_view(self) -> Tuple[str, Dict[str, Any]]:
         def mark(v: Any) -> str:
-            return "✅" if v else "⬜[ ]"
+            return "✅" if v else "⬜"
         rows: List[List[Tuple[str, str]]] = []
         for k, t in TOGGLES:
             rows.append([(f"{mark(self.pref(k))} {t}", f"sg:t:{k}")])
