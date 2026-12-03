@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var D = window.Desk, h = D.h;
-  D.app({ id: 'settings', title: 'Панель управления', icon: 'gear', w: 760, h: 580, single: true, desk: true, menu: 'right', desc: 'Настройки панели', open: function (win, a) {
+  D.app({ id: 'settings', fit: true, title: 'Панель управления', icon: 'gear', w: 760, h: 580, single: true, desk: true, menu: 'right', desc: 'Настройки панели', open: function (win, a) {
     var cfg = null, accounts = [];
     var tabs = D.tabs([
       { id: 'look', title: 'Оформление', render: function (pane) {

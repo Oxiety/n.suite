@@ -57,7 +57,7 @@ def get(q: dict) -> Dict[str, Any]:
         raise ApiError("Нет такого пользователя.", 404)
     rc, out, err = run(["crontab", "-l", "-u", user], 10)
     if rc == 127:
-        raise ApiError("cron не установлен: sudo apt-get install cron", 501)
+        raise ApiError("Планировщик cron не установлен.", 501, "cron")
     return {"user": user, "text": out if rc == 0 else ""}
 
 

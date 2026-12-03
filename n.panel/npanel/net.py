@@ -12,7 +12,7 @@ from .util import ApiError, need, opt, run, to_int
 def ports(q: dict) -> Dict[str, Any]:
     rc, out, err = run(["ss", "-H", "-tulpn"], 15)
     if rc == 127:
-        raise ApiError("Не найдена программа ss (пакет iproute2).", 501)
+        raise ApiError("Не найдена программа ss.", 501, "iproute2")
     rows = []
     for ln in out.splitlines():
         f = ln.split()

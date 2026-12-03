@@ -82,8 +82,8 @@ class Handler(BaseHTTPRequestHandler):
         if self.command != "HEAD":
             self.wfile.write(data)
 
-    def err(self, message: str, status: int = 400) -> None:
-        self.json({"error": message}, status)
+    def err(self, message: str, status: int = 400, pkg: str = "") -> None:
+        self.json({"error": message, "pkg": pkg} if pkg else {"error": message}, status)
 
     def host_ok(self) -> bool:
         host = (self.headers.get("Host") or "").lower()
@@ -142,7 +142,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.err("Метод не поддерживается.", 405)
             return self.static(path)
         except ApiError as exc:
-            self.err(exc.message, exc.status)
+            self.err(exc.message, exc.status, getattr(exc, "pkg", ""))
         except (BrokenPipeError, ConnectionResetError):
             return
         except Exception as exc:  # noqa: BLE001
