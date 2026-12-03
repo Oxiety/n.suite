@@ -5,6 +5,7 @@ import json
 import mimetypes
 import os
 import re
+import ssl
 import sys
 import time
 import urllib.parse
@@ -18,7 +19,7 @@ from .util import ApiError
 WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
 MODULES = {"sys": sysinfo, "files": files, "shell": shell, "services": services, "logs": logs, "users": accounts, "net": net,
            "cron": cron, "soft": software, "panel": panelapi}
-CSP = ("default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; "
+CSP = ("default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; worker-src blob:; "
        "frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'")
 MAX_JSON = 8 * 1024 * 1024
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "[::1]", "::1"}
@@ -36,6 +37,14 @@ class Handler(BaseHTTPRequestHandler):
     server_version = "n.panel"
     sys_version = ""
     protocol_version = "HTTP/1.1"
+    timeout = 120
+
+    def setup(self) -> None:
+        ctx = getattr(self.server, "tls_ctx", None)
+        if ctx is not None:                      # рукопожатие TLS в потоке соединения, а не в главном цикле
+            self.request.settimeout(20)
+            self.request = ctx.wrap_socket(self.request, server_side=True)
+        super().setup()
 
     # ── служебное ────────────────────────────────────────────────────────────
     def log_message(self, fmt: str, *args: Any) -> None:       # только ошибки и без параметров запроса
@@ -50,7 +59,7 @@ class Handler(BaseHTTPRequestHandler):
         return peer
 
     def is_https(self) -> bool:
-        return self.headers.get("X-Forwarded-Proto", "").lower() == "https"
+        return bool(getattr(self.server, "tls_ctx", None)) or self.headers.get("X-Forwarded-Proto", "").lower() == "https"
 
     def send_common(self) -> None:
         self.send_header("Content-Security-Policy", CSP)
@@ -174,15 +183,43 @@ class Handler(BaseHTTPRequestHandler):
     def api(self, method: str, name: str, q: Dict[str, list]) -> None:
         ip = self.client_ip()
         if name == "session":
-            s = auth.session(self.sid())
-            info = {"auth": bool(s), "version": __version__, "theme": config.load().get("theme", "xp"), "setup": not auth.list_users()}
+            # open=1 — страница только что открыта человеком (это действие); без него — фоновый опрос
+            s = auth.session(self.sid(), activity=(q.get("open") or [""])[0] == "1")
+            cfg = config.load()
+            info = {"auth": bool(s), "version": __version__, "theme": cfg.get("theme", "xp"), "setup": not auth.list_users(),
+                    "methods": {"key": auth.has_keys(), "password": bool(cfg.get("allow_password", True))}}
             if s:
                 import platform
-                info.update({"user": s["user"], "csrf": s["csrf"], "hostname": platform.node()})
+                info.update({"user": s["user"], "csrf": s["csrf"], "hostname": platform.node(), "idle": auth.limits()[0]})
             return self.json(info)
+        if name == "challenge":
+            wait = auth.throttled(ip)
+            if wait:
+                return self.err(f"Слишком много неудачных попыток. Подождите {wait} с.", 429)
+            try:
+                return self.json({"nonce": auth.challenge(ip), "ttl": auth.NONCE_TTL})
+            except ValueError:
+                return self.err("Слишком много запросов. Повторите через минуту.", 429)
+        if name == "keylogin" and method == "POST":
+            if not self.origin_ok():
+                return self.err("Запрос с чужого адреса отклонён.", 403)
+            wait = auth.throttled(ip)
+            if wait:
+                return self.err(f"Слишком много неудачных попыток. Подождите {wait} с.", 429)
+            d = self.body_json()
+            user = str(d.get("user", ""))
+            s = auth.key_login(user, str(d.get("nonce", "")), str(d.get("sig", "")), ip)
+            if not s:
+                auth.audit(user[:40], ip, "login-failed", "ключ")
+                time.sleep(0.6)
+                return self.err("Ключ не подошёл: неверное имя, чужой ключ или истекло время. Попробуйте ещё раз.", 401)
+            auth.audit(s["user"], ip, "login", "ключ")
+            return self.json({"ok": True, "user": s["user"], "csrf": s["csrf"]}, cookies=[self.cookie(s["id"], int(s["ttl"]))])
         if name == "login" and method == "POST":
             if not self.origin_ok():
                 return self.err("Запрос с чужого адреса отклонён.", 403)
+            if not config.load().get("allow_password", True):
+                return self.err("Вход по паролю отключён. Используйте ключ SSH.", 403)
             wait = auth.throttled(ip)
             if wait:
                 return self.err(f"Слишком много неудачных попыток. Подождите {wait} с.", 429)
@@ -194,7 +231,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self.err("Неверное имя или пароль.", 401)
             auth.audit(s["user"], ip, "login")
             return self.json({"ok": True, "user": s["user"], "csrf": s["csrf"]}, cookies=[self.cookie(s["id"], int(s["ttl"]))])
-        s = auth.session(self.sid())
+        # «пульс» страницы и сигнал о действиях пользователя; пульс при закрытии вкладки приходит через sendBeacon
+        if name == "beat":
+            s = auth.session(self.sid())
+            return self.json({"ok": True}) if s else self.err("Требуется вход.", 401)
+        if name == "touch" and method == "POST":
+            s = auth.session(self.sid(), activity=True)
+            return self.json({"ok": True}) if s else self.err("Требуется вход.", 401)
+        s = auth.session(self.sid(), activity=(method == "POST"))
         if not s:
             return self.err("Требуется вход.", 401)
         ctx = Ctx(s["user"], ip)
@@ -287,10 +331,31 @@ class Handler(BaseHTTPRequestHandler):
         self.json({"ok": True, "path": dst, "size": got})
 
 
-def make_server(host: str, port: int) -> ThreadingHTTPServer:
-    ThreadingHTTPServer.daemon_threads = True
-    ThreadingHTTPServer.request_queue_size = 64
-    srv = ThreadingHTTPServer((host, port), Handler)
+class PanelServer(ThreadingHTTPServer):
+    daemon_threads = True
+    request_queue_size = 64
+    tls_ctx = None
+
+    def handle_error(self, request, client_address) -> None:   # обрывы и неудачные рукопожатия — не повод шуметь в журнале
+        exc = sys.exc_info()[1]
+        if isinstance(exc, (ssl.SSLError, ConnectionError, TimeoutError, OSError)):
+            return
+        super().handle_error(request, client_address)
+
+
+def tls_paths() -> tuple:
+    d = os.path.join(config.etc_dir(), "tls")
+    return os.path.join(d, "cert.pem"), os.path.join(d, "key.pem")
+
+
+def make_server(host: str, port: int, tls: bool = False) -> PanelServer:
+    srv = PanelServer((host, port), Handler)
+    if tls:
+        cert, key = tls_paths()
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+        ctx.load_cert_chain(cert, key)
+        srv.tls_ctx = ctx
     return srv
 
 
@@ -300,9 +365,13 @@ def serve(host: Optional[str] = None, port: Optional[int] = None) -> int:
     if not auth.list_users():
         sys.stderr.write("Нет учётных записей панели. Создайте: sudo npanel passwd ИМЯ\n")
         return 2
+    tls = bool(cfg.get("tls"))
+    if tls and not all(os.path.isfile(p) for p in tls_paths()):
+        sys.stderr.write("Включён HTTPS, но нет сертификата. Создайте его: sudo npanel cert АДРЕС_СЕРВЕРА\n")
+        return 2
     sysinfo.start_sampler()
-    srv = make_server(host, port)
-    sys.stderr.write(f"n.panel {__version__}: слушаю http://{host}:{port}\n")
+    srv = make_server(host, port, tls)
+    sys.stderr.write(f"n.panel {__version__}: слушаю {'https' if tls else 'http'}://{host}:{port}\n")
     sys.stderr.flush()
     try:
         srv.serve_forever()

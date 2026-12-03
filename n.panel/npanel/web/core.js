@@ -65,7 +65,7 @@
     return fetch(url, opt).then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (d) {
         if (r.ok) return d;
-        if (r.status === 401 && D.user) { D.showLogin('Сеанс завершён. Войдите снова.'); }
+        if (r.status === 401 && D.user) { D.showLogin('Сеанс завершён (простой или нет связи с панелью дольше минуты). Войдите снова.'); }
         var e = new Error(d.error || ('Ошибка ' + r.status)); e.status = r.status; throw e;
       });
     }, function () { var e = new Error('Нет связи с панелью. Проверьте подключение или SSH-туннель.'); e.status = 0; throw e; });
@@ -439,23 +439,6 @@
   D.setTheme = function (t) { D.theme = t; document.documentElement.setAttribute('data-theme', t); };
 
   /* ── вход и запуск ───────────────────────────────────────────────────────── */
-  D.showLogin = function (msg, setup) {
-    var box = document.getElementById('login'); clear(box);
-    var u = h('input', { type: 'text', autocomplete: 'username', placeholder: 'Имя', autocapitalize: 'none', spellcheck: 'false' });
-    var p = h('input', { type: 'password', autocomplete: 'current-password', placeholder: 'Пароль' });
-    var err = h('div', { cls: 'err', text: msg || '' });
-    var go = function () {
-      err.textContent = ''; btn.disabled = true;
-      D.req('POST', '/api/login', { user: u.value.trim(), password: p.value }).then(function (r) { D.csrf = r.csrf; D.user = r.user; box.classList.remove('on'); D.start(); })
-        .catch(function (e) { err.textContent = e.message; p.value = ''; p.focus(); }).then(function () { btn.disabled = false; });
-    };
-    var btn = h('button', { cls: 'btn primary', text: 'Войти', on: { click: go } });
-    [u, p].forEach(function (i) { i.addEventListener('keydown', function (e) { if (e.key === 'Enter') go(); }); });
-    box.appendChild(h('div', { cls: 'dlg' }, h('div', { cls: 'lg-h' }, ico('logo'), h('div', null, h('div', { text: 'n.panel' }), h('div', { cls: 'tiny', text: 'Управление сервером', style: { fontWeight: 400 } }))),
-      h('div', { cls: 'lg-b' }, setup ? h('div', { text: 'Учётных записей пока нет. Создайте первую командой на сервере:\nsudo npanel passwd ИМЯ', style: { whiteSpace: 'pre-wrap', background: '#fff8d6', padding: '8px', border: '1px solid #cdb' } }) : null, h('label', { text: 'Имя' }), u, h('label', { text: 'Пароль' }), p, err, h('div', { cls: 'row', style: { justifyContent: 'flex-end' } }, btn))));
-    box.classList.add('on'); u.focus();
-    D.wins.slice().forEach(function (w) { w.close(); });
-  };
   var started = false;
   D.start = function () {
     document.getElementById('tray-host').textContent = D.host;
@@ -465,6 +448,7 @@
       setInterval(tick, 10000); tick();
       setInterval(function () { D.get('session').then(function (s) { if (!s.auth) D.showLogin('Сеанс завершён. Войдите снова.'); document.getElementById('led').style.background = '#7f7'; }).catch(function () { document.getElementById('led').style.background = '#f77'; }); }, 30000);
     }
+    if (D.keepalive) D.keepalive();
     var first = D.mobile() ? null : D.open('mycomp');
     if (first && D.apps.mycomp) first.el.style.left = '90px';
   };
@@ -478,8 +462,8 @@
     document.getElementById('clock').addEventListener('click', function () { D.open('mycomp'); });
     window.addEventListener('resize', function () { D.wins.forEach(function (w) { if (w.onResize) w.onResize(); }); });
     document.addEventListener('contextmenu', function (e) { if (!e.target.closest('input,textarea,.log,pre.out,.dlg-m')) e.preventDefault(); });
-    D.get('session').then(function (s) {
-      D.setTheme(s.theme || 'xp'); D.version = s.version;
+    D.get('session', { open: 1 }).then(function (s) {
+      D.idle = s.idle; D.setTheme(s.theme || 'xp'); D.version = s.version;
       if (s.auth) { D.csrf = s.csrf; D.user = s.user; D.host = s.hostname; D.start(); } else D.showLogin('', s.setup);
     }).catch(function (e) { D.showLogin(e.message); });
   };

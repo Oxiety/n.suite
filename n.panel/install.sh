@@ -2,6 +2,9 @@
 # n.panel (веб-панель управления сервером) — установщик. Запуск: sudo bash install.sh [-y] [--no-service]
 #   -y (или NSUITE_YES=1)  без вопросов: если учётных записей нет, будет создана «admin» со случайным паролем (он выводится один раз)
 #   --no-service           только файлы и команда npanel, systemd-служба не создаётся
+#   --ip АДРЕС             внешний адрес сервера для сертификата (можно несколько раз); без него берутся адреса интерфейсов
+#   --local-only           слушать только 127.0.0.1 без HTTPS (для доступа через SSH-туннель или nginx)
+#   По умолчанию панель слушает все адреса по HTTPS (самоподписанный сертификат) и пускает по ключу SSH (Ed25519).
 # Релизы в /opt/n-panel/releases/<версия>, ссылка current, откат при провале самопроверки.
 set -Eeuo pipefail
 
@@ -15,12 +18,19 @@ UNIT="/etc/systemd/system/n-panel.service"
 ETC="/etc/n-panel"
 ASSUME_YES=0
 WITH_SERVICE=1
+LOCAL_ONLY=0
+IPS=()
 [[ "${NSUITE_YES:-}" == "1" ]] && ASSUME_YES=1
-for a in "$@"; do
+ARGS=("$@"); i=0
+while [[ $i -lt ${#ARGS[@]} ]]; do
+  a="${ARGS[$i]}"; i=$((i+1))
+  [[ "$a" == "--ip" && $i -lt ${#ARGS[@]} ]] && { a="--ip=${ARGS[$i]}"; i=$((i+1)); }
   case "$a" in
     -y|--yes) ASSUME_YES=1 ;;
     --no-service) WITH_SERVICE=0 ;;
-    *) printf '%s\n' "! Неизвестный параметр: $a (доступно: -y, --no-service)" >&2; exit 2 ;;
+    --local-only) LOCAL_ONLY=1 ;;
+    --ip=*) IPS+=("${a#--ip=}") ;;
+    *) printf '%s\n' "! Неизвестный параметр: $a (доступно: -y, --no-service, --ip АДРЕС, --local-only)" >&2; exit 2 ;;
   esac
 done
 
@@ -77,8 +87,15 @@ say "Самопроверка"
 "$BIN/npanel" --selftest || { rollback; exit 1; }
 
 mkdir -p "$ETC"; chmod 750 "$ETC"
+NEW_CONFIG=0
 if [[ ! -f "$ETC/config.json" ]]; then
-  printf '{\n  "host": "127.0.0.1",\n  "port": 8765\n}\n' > "$ETC/config.json"; chmod 640 "$ETC/config.json"
+  NEW_CONFIG=1
+  if [[ $LOCAL_ONLY -eq 1 ]]; then
+    printf '{\n  "host": "127.0.0.1",\n  "port": 8765\n}\n' > "$ETC/config.json"
+  else
+    printf '{\n  "host": "0.0.0.0",\n  "port": 8765,\n  "tls": true\n}\n' > "$ETC/config.json"
+  fi
+  chmod 640 "$ETC/config.json"
 fi
 
 # Первая учётная запись панели
@@ -91,6 +108,34 @@ if [[ -z "$("$BIN/npanel" users 2>/dev/null)" ]]; then
     say "Создайте первую учётную запись панели."
     read -r -p "Имя [admin]: " NAME; NAME="${NAME:-admin}"
     until "$BIN/npanel" passwd "$NAME"; do warn "Попробуйте ещё раз."; done
+  fi
+fi
+
+PORT="$(python3 -c 'import json;print(json.load(open("/etc/n-panel/config.json")).get("port",8765))' 2>/dev/null || echo 8765)"
+TLS_ON="$(python3 -c 'import json;print(1 if json.load(open("/etc/n-panel/config.json")).get("tls") else 0)' 2>/dev/null || echo 0)"
+
+# Сертификат HTTPS и вход по ключу
+KEYS_IMPORTED=0
+if [[ "$TLS_ON" == "1" ]]; then
+  if [[ ! -f "$ETC/tls/cert.pem" ]]; then
+    if [[ ${#IPS[@]} -eq 0 ]]; then
+      for ip in $(hostname -I 2>/dev/null); do case "$ip" in *:*) ;; *) IPS+=("$ip") ;; esac; done
+    fi
+    "$BIN/npanel" cert ${IPS[@]+"${IPS[@]}"} || die "Не удалось выпустить сертификат HTTPS (нужен openssl: apt-get install openssl)."
+  fi
+  if command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q '^Status: active'; then
+    ufw allow "$PORT/tcp" >/dev/null 2>&1 && say "Файрвол ufw: порт $PORT/tcp открыт."
+  fi
+fi
+if [[ $NEW_CONFIG -eq 1 && -z "$("$BIN/npanel" keys "$("$BIN/npanel" users | head -n1)" 2>/dev/null)" ]]; then
+  FIRST="$("$BIN/npanel" users | head -n1)"
+  for ak in /root/.ssh/authorized_keys; do
+    [[ -f "$ak" ]] && "$BIN/npanel" addkey "$FIRST" --from-authorized "$ak" >/dev/null 2>&1 || true
+  done
+  if [[ -n "$("$BIN/npanel" keys "$FIRST" 2>/dev/null)" ]]; then
+    KEYS_IMPORTED=1
+    "$BIN/npanel" password off >/dev/null
+    say "Ключи Ed25519 из /root/.ssh/authorized_keys добавлены для входа в панель (учётная запись $FIRST); вход по паролю выключен."
   fi
 fi
 
@@ -120,8 +165,19 @@ SVC
 fi
 ls -1dv "$BASE"/releases/* 2>/dev/null | head -n -3 | xargs -r rm -rf
 
-PORT="$(python3 -c 'import json;print(json.load(open("/etc/n-panel/config.json")).get("port",8765))' 2>/dev/null || echo 8765)"
 say "Готово: n.panel $VERSION"
-echo "   Панель слушает только 127.0.0.1:$PORT (из интернета недоступна)."
-echo "   С компьютера или телефона: ssh -L $PORT:127.0.0.1:$PORT ПОЛЬЗОВАТЕЛЬ@СЕРВЕР  и откройте http://127.0.0.1:$PORT"
-echo "   Публикация по HTTPS через nginx описана в README (раздел «Доступ из интернета»)."
+if [[ "$TLS_ON" == "1" ]]; then
+  SHOWIP="${IPS[0]:-АДРЕС_СЕРВЕРА}"
+  echo "   Откройте https://$SHOWIP:$PORT  (браузер предупредит о своём сертификате: сверьте отпечаток из вывода выше и продолжите)."
+  echo "   Если сервер в облаке, откройте входящий TCP-порт $PORT в группе безопасности или файрволе хостинга."
+  if [[ $KEYS_IMPORTED -eq 1 ]]; then
+    echo "   Вход: выберите на странице файл приватного ключа (тот же id_ed25519, что и для SSH). Он без парольной фразы? Иначе сделайте отдельный:"
+  else
+    echo "   Вход по паролю включён. Чтобы входить по ключу, создайте на своём устройстве отдельный ключ без парольной фразы:"
+  fi
+  echo "      ssh-keygen -t ed25519 -N '' -f panel_key     (на сервере: sudo npanel addkey admin panel_key.pub; потом sudo npanel password off)"
+  echo "   Ключ подписывает запрос в браузере и на сервер не уходит. Сеанс закрывается через 10 минут без действий и через минуту после закрытия вкладки."
+  echo "   Заперли себя: по SSH выполните  sudo npanel password on"
+else
+  echo "   Панель слушает только 127.0.0.1:$PORT (из интернета недоступна): откройте через SSH-туннель или опубликуйте через nginx с HTTPS."
+fi
