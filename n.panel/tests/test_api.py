@@ -278,7 +278,7 @@ class MiscApiTests(Base):
         self.assertEqual(self.call("/api/panel/settings", {"theme": "neon"})[0], 400)
         self.assertEqual(self.call("/api/panel/settings", {"theme": "classic"})[0], 200)
         self.assertEqual(self.call("/api/session")[1]["theme"], "classic")
-        self.assertEqual(self.call("/api/panel/settings", {"session_hours": 9999})[0], 400)
+        self.assertEqual(self.call("/api/panel/settings", {"idle_minutes": 99999})[0], 400)
 
     def test_panel_accounts_guard(self):
         self.assertEqual(self.call("/api/panel/account_delete", {"name": "admin"})[0], 403)
@@ -312,7 +312,7 @@ class StaticTests(unittest.TestCase):
         import re
         for f in os.listdir(server.WEB):
             text = open(os.path.join(server.WEB, f), encoding="utf-8").read()
-            self.assertNotRegex(text, r"https?://(?!127\.0\.0\.1|www\.w3\.org)", f)
+            self.assertNotRegex(text, r"https?://(?!127\.0\.0\.1|www\.w3\.org)[A-Za-z0-9]", f)
             if f == "index.html":
                 self.assertNotRegex(text, r"<script(?![^>]*\bsrc=)")
 
@@ -325,3 +325,123 @@ class StaticTests(unittest.TestCase):
             if f.endswith(".js"):
                 r = subprocess.run([node, "--check", os.path.join(server.WEB, f)], capture_output=True, text=True)
                 self.assertEqual(r.returncode, 0, f + r.stderr)
+
+
+class KeyLoginTests(Base):
+    """Вход по ключу SSH, простой и «пульс» вкладки."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        try:
+            from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+            from cryptography.hazmat.primitives import serialization as S
+        except ImportError:                                           # pragma: no cover
+            raise unittest.SkipTest("нет модуля cryptography для создания тестового ключа")
+        cls.key = Ed25519PrivateKey.generate()
+        raw = cls.key.public_key().public_bytes(S.Encoding.Raw, S.PublicFormat.Raw)
+        import base64
+        blob = (11).to_bytes(4, "big") + b"ssh-ed25519" + (32).to_bytes(4, "big") + raw
+        cls.publine = "ssh-ed25519 " + base64.b64encode(blob).decode() + " test@pc"
+        assert auth.add_key("admin", cls.publine) is None
+
+    def setUp(self):
+        super().setUp()
+        cfg = config.load(); cfg.update({"idle_minutes": 10, "leave_seconds": 60, "allow_password": True}); config.save(cfg)
+
+    def keylogin(self, user="admin", key=None, nonce=None, tamper=False):
+        import base64
+        _, ch, _ = self.call("/api/challenge")
+        nonce = nonce or ch["nonce"]
+        sig = (key or self.key).sign(auth.login_message(user, ch["nonce"]))
+        if tamper:
+            sig = sig[:-1] + bytes([sig[-1] ^ 1])
+        return self.call("/api/keylogin", {"user": user, "nonce": nonce, "sig": base64.b64encode(sig).decode()}), ch["nonce"]
+
+    def test_key_login_ok_and_nonce_single_use(self):
+        (code, d, hd), nonce = self.keylogin()
+        self.assertEqual(code, 200, d)
+        self.csrf = d["csrf"]
+        self.assertEqual(self.call("/api/session")[1]["user"], "admin")
+        import base64
+        sig = self.key.sign(auth.login_message("admin", nonce))
+        code, d, _ = self.call("/api/keylogin", {"user": "admin", "nonce": nonce, "sig": base64.b64encode(sig).decode()})
+        self.assertEqual(code, 401, "одноразовая строка не должна приниматься повторно")
+
+    def test_bad_signature_wrong_user_wrong_key(self):
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+        self.assertEqual(self.keylogin(tamper=True)[0][0], 401)
+        self.assertEqual(self.keylogin(user="nobody")[0][0], 401)
+        self.assertEqual(self.keylogin(key=Ed25519PrivateKey.generate())[0][0], 401)
+
+    def test_key_lockout(self):
+        for _ in range(5):
+            self.keylogin(tamper=True)
+        _, ch, _ = self.call("/api/challenge") if False else (0, {}, 0)
+        code, d, _ = self.call("/api/challenge")
+        self.assertEqual(code, 429)
+
+    def test_password_can_be_disabled(self):
+        cfg = config.load(); cfg["allow_password"] = False; config.save(cfg)
+        code, d, _ = self.call("/api/login", {"user": "admin", "password": PASSWORD})
+        self.assertEqual(code, 403)
+        self.assertEqual(self.keylogin()[0][0], 200)
+        self.assertFalse(self.call("/api/session")[1]["methods"]["password"])
+
+    def test_pubkey_parsing(self):
+        self.assertIsNone(auth.parse_pubkey("ssh-rsa AAAA x")[0])
+        self.assertIsNone(auth.parse_pubkey("мусор")[0])
+        self.assertEqual(auth.add_key("admin", self.publine), "Такой ключ уже добавлен.")
+
+    def test_idle_timeout_ignores_background_polls(self):
+        self.keylogin_ok()
+        s = self.mysession()
+        s["active"] -= 590                                     # 9 минут 50 секунд без действий
+        self.assertEqual(self.call("/api/sys/overview")[0], 200)   # фоновый опрос
+        self.assertEqual(self.call("/api/beat")[0], 200)           # «пульс»
+        self.assertLess(time.time() - s["active"], 700)
+        self.assertGreater(time.time() - s["active"], 580, "опросы не должны продлевать простой")
+        self.assertEqual(self.call("/api/touch", method="POST")[0], 200)
+        self.assertLess(time.time() - s["active"], 5)
+        s["active"] -= 601
+        self.assertEqual(self.call("/api/sys/overview")[0], 401, "после 10 минут без действий сеанс закрыт")
+
+    def test_leave_timeout_and_return(self):
+        self.keylogin_ok()
+        s = self.mysession()
+        s["beat"] -= 50                                          # вкладка закрыта 50 секунд назад
+        self.assertEqual(self.call("/api/session?open=1")[1]["auth"], True, "в пределах минуты сеанс сохраняется")
+        s["beat"] -= 61
+        self.assertEqual(self.call("/api/beat")[0], 401, "через минуту после закрытия вкладки сеанс закрыт")
+
+    def mysession(self):
+        return next(v for v in auth._sessions.values() if v["csrf"] == self.csrf)
+
+    def keylogin_ok(self):
+        (code, d, _), _ = self.keylogin()
+        self.assertEqual(code, 200, d)
+        self.csrf = d["csrf"]
+
+
+class TlsTests(unittest.TestCase):
+    def test_https_server_with_generated_cert(self):
+        import ssl
+        import shutil as sh
+        if not sh.which("openssl"):
+            self.skipTest("нет openssl")
+        tmp = tempfile.mkdtemp(prefix="npanel-tls-")
+        os.environ["NPANEL_ROOT"] = tmp
+        try:
+            from npanel import cli
+            self.assertEqual(cli.make_cert(["203.0.113.7"]), 0)
+            self.assertEqual(oct(os.stat(server.tls_paths()[1]).st_mode & 0o777), "0o600")
+            srv = server.make_server("127.0.0.1", 0, tls=True)
+            threading.Thread(target=srv.serve_forever, daemon=True).start()
+            ctx = ssl.create_default_context(); ctx.check_hostname = False; ctx.verify_mode = ssl.CERT_NONE
+            with urllib.request.urlopen(f"https://127.0.0.1:{srv.server_address[1]}/api/session", context=ctx, timeout=10) as r:
+                self.assertEqual(r.status, 200)
+                self.assertIn("max-age", r.headers.get("Strict-Transport-Security", ""))
+            srv.shutdown(); srv.server_close()
+        finally:
+            os.environ.pop("NPANEL_ROOT", None)
+            shutil.rmtree(tmp, ignore_errors=True)

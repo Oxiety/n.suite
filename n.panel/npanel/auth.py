@@ -1,6 +1,8 @@
 """Учётные записи панели, сессии, защита входа и журнал действий.
 
 Пароли хранятся как PBKDF2-SHA256 (файл /etc/n-panel/users.json, права 600). Сессии живут в памяти.
+Вход по ключу SSH: сервер выдаёт одноразовую строку, браузер подписывает её приватным ключом (ключ не покидает браузер),
+сервер проверяет подпись по публичным ключам учётной записи.
 Неудачные входы замедляются: после 5 ошибок подряд вход с этого адреса блокируется на растущее время.
 """
 from __future__ import annotations
@@ -15,7 +17,7 @@ import threading
 import time
 from typing import Any, Dict, Optional
 
-from . import config
+from . import config, ed25519
 
 ITER = 200_000
 MIN_PASSWORD = 10
@@ -84,8 +86,9 @@ def set_password(name: str, password: str) -> Optional[str]:
         return err
     with _lock:
         data = _load()
-        data[name] = {"hash": _hash(password, os.urandom(16)), "created": data.get(name, {}).get("created", int(time.time())),
-                      "changed": int(time.time())}
+        rec = dict(data.get(name, {}))
+        rec.update({"hash": _hash(password, os.urandom(16)), "created": rec.get("created", int(time.time())), "changed": int(time.time())})
+        data[name] = rec
         _save(data)
     return None
 
@@ -100,6 +103,111 @@ def delete_user(name: str) -> Optional[str]:
         del data[name]
         _save(data)
     return None
+
+
+# ── ключи SSH ────────────────────────────────────────────────────────────────
+def parse_pubkey(line: str):
+    """Строка вида «ssh-ed25519 AAAA… комментарий» -> (строка без лишнего, 32 байта) или (None, текст ошибки)."""
+    parts = line.strip().split()
+    if len(parts) < 2:
+        return None, "Ожидалась строка публичного ключа: ssh-ed25519 AAAA… комментарий."
+    if parts[0] != "ssh-ed25519":
+        return None, "Поддерживаются только ключи Ed25519 (ssh-keygen -t ed25519)."
+    try:
+        blob = base64.b64decode(parts[1], validate=True)
+        n = int.from_bytes(blob[:4], "big")
+        if blob[4:4 + n] != b"ssh-ed25519":
+            raise ValueError
+        m = int.from_bytes(blob[4 + n:8 + n], "big")
+        raw = blob[8 + n:8 + n + m]
+        if m != 32 or len(raw) != 32 or len(blob) != 8 + n + m:
+            raise ValueError
+    except (ValueError, TypeError):
+        return None, "Публичный ключ повреждён."
+    return "ssh-ed25519 " + parts[1] + ((" " + " ".join(parts[2:])[:80]) if len(parts) > 2 else ""), raw
+
+
+def list_keys(name: str) -> list:
+    return list(_load().get(name, {}).get("keys", []))
+
+
+def add_key(name: str, line: str) -> Optional[str]:
+    if not valid_name(name):
+        return "Имя: до 32 символов, буквы, цифры, точка, дефис, подчёркивание."
+    clean, raw = parse_pubkey(line)
+    if clean is None:
+        return raw
+    with _lock:
+        data = _load()
+        rec = data.setdefault(name, {"created": int(time.time())})
+        keys = rec.setdefault("keys", [])
+        if any(parse_pubkey(k)[1] == raw for k in keys):
+            return "Такой ключ уже добавлен."
+        keys.append(clean)
+        _save(data)
+    return None
+
+
+def del_key(name: str, index: int) -> Optional[str]:
+    with _lock:
+        data = _load()
+        rec = data.get(name)
+        if not rec or not 0 <= index < len(rec.get("keys", [])):
+            return "Ключ не найден."
+        if not rec.get("hash") and len(rec["keys"]) == 1 and len(data) == 1:
+            return "Это единственный способ входа: сначала добавьте другой ключ или задайте пароль."
+        del rec["keys"][index]
+        _save(data)
+    return None
+
+
+def has_keys() -> bool:
+    return any(r.get("keys") for r in _load().values())
+
+
+NONCE_TTL = 60
+_nonces: Dict[str, Dict[str, Any]] = {}
+
+
+def challenge(ip: str) -> str:
+    now = time.time()
+    with _lock:
+        for k in [k for k, v in _nonces.items() if v["exp"] < now]:
+            del _nonces[k]
+        if sum(1 for v in _nonces.values() if v["ip"] == ip) >= 20 or len(_nonces) > 2000:
+            raise ValueError("busy")
+        n = secrets.token_urlsafe(32)
+        _nonces[n] = {"ip": ip, "exp": now + NONCE_TTL}
+    return n
+
+
+def login_message(name: str, nonce: str) -> bytes:
+    return ("n.panel login v1\n" + name + "\n" + nonce).encode("utf-8")
+
+
+def key_login(name: str, nonce: str, sig_b64: str, ip: str) -> Optional[Dict[str, Any]]:
+    """Проверяет подпись одноразовой строки. Возвращает сессию или None."""
+    if throttled(ip):
+        return None
+    with _lock:
+        ch = _nonces.pop(nonce, None)
+    ok = False
+    if ch and ch["ip"] == ip and ch["exp"] >= time.time():
+        try:
+            sig = base64.b64decode(sig_b64, validate=True)
+        except (ValueError, TypeError):
+            sig = b""
+        msg = login_message(name, nonce)
+        for k in list_keys(name):
+            raw = parse_pubkey(k)[1]
+            if isinstance(raw, bytes) and ed25519.verify(raw, msg, sig):
+                ok = True
+                break
+    if not ok:
+        _note_fail(ip)
+        return None
+    _fails.pop(ip, None)
+    return new_session(name)
 
 
 # ── защита от подбора ────────────────────────────────────────────────────────
@@ -130,7 +238,7 @@ def login(name: str, password: str, ip: str) -> Optional[Dict[str, Any]]:
     if wait:
         return None
     rec = _load().get(name)
-    if rec:
+    if rec and rec.get("hash"):
         ok = _verify(password, rec["hash"])
     else:
         _verify(password, _hash("x", b"0" * 16))     # то же время работы, чтобы не выдавать, есть ли такое имя
@@ -143,27 +251,46 @@ def login(name: str, password: str, ip: str) -> Optional[Dict[str, Any]]:
 
 
 # ── сессии ────────────────────────────────────────────────────────────────────
+# Два таймера: бездействие пользователя (IDLE, по умолчанию 10 минут) и пропавшая страница (LEAVE, 60 секунд без «пульса»).
 _sessions: Dict[str, Dict[str, Any]] = {}
+
+
+def limits() -> tuple:
+    cfg = config.load()
+    return float(cfg.get("idle_minutes", 10)) * 60, float(cfg.get("leave_seconds", 60))
 
 
 def new_session(user: str) -> Dict[str, Any]:
     hours = float(config.load().get("session_hours", 8))
+    now = time.time()
     s = {"id": secrets.token_urlsafe(32), "csrf": secrets.token_urlsafe(24), "user": user,
-         "exp": time.time() + hours * 3600, "ttl": hours * 3600}
+         "exp": now + hours * 3600, "ttl": hours * 3600, "active": now, "beat": now}
     with _lock:
-        now = time.time()
-        for k in [k for k, v in _sessions.items() if v["exp"] < now]:
+        for k in [k for k, v in _sessions.items() if _dead(v, now)]:
             del _sessions[k]
         _sessions[s["id"]] = s
     return s
 
 
-def session(sid: str) -> Optional[Dict[str, Any]]:
+def _dead(s: Dict[str, Any], now: float) -> bool:
+    idle, leave = limits()
+    return s["exp"] < now or now - s["active"] > idle or now - s["beat"] > leave
+
+
+def session(sid: str, activity: bool = False) -> Optional[Dict[str, Any]]:
+    """Возвращает живую сессию. Любой запрос страницы — признак того, что вкладка открыта (обновляет «пульс»);
+    действия пользователя (activity=True) продлевают ещё и таймер бездействия. Фоновые опросы его не продлевают."""
     s = _sessions.get(sid or "")
-    if not s or s["exp"] < time.time():
-        _sessions.pop(sid or "", None)
+    now = time.time()
+    if not s:
         return None
-    s["exp"] = time.time() + s["ttl"]
+    if _dead(s, now):
+        _sessions.pop(sid, None)
+        return None
+    s["beat"] = now
+    if activity:
+        s["active"] = now
+        s["exp"] = now + s["ttl"]
     return s
 
 
