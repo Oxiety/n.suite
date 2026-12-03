@@ -11,7 +11,7 @@ THEMES = ("xp", "classic")
 
 def get_settings(q: dict) -> Dict[str, Any]:
     cfg = config.load()
-    return {"config": cfg, "accounts": auth.list_users(), "version": __version__, "themes": list(THEMES)}
+    return {"config": cfg, "accounts": auth.list_users(), "keys": {u: auth.list_keys(u) for u in auth.list_users()}, "version": __version__, "themes": list(THEMES)}
 
 
 def set_settings(body: dict, ctx) -> Dict[str, Any]:
@@ -20,14 +20,19 @@ def set_settings(body: dict, ctx) -> Dict[str, Any]:
         if body["theme"] not in THEMES:
             raise ApiError("Неизвестная тема.")
         cfg["theme"] = body["theme"]
-    if "session_hours" in body:
-        try:
-            h = float(body["session_hours"])
-        except (TypeError, ValueError):
-            raise ApiError("Часы сессии — число.")
-        if not 0.25 <= h <= 168:
-            raise ApiError("Сессия: от 15 минут до 7 суток.")
-        cfg["session_hours"] = h
+    for key, lo, hi, what in (("idle_minutes", 1, 1440, "Простой: от 1 минуты до суток."), ("leave_seconds", 15, 3600, "После закрытия вкладки: от 15 секунд до часа.")):
+        if key in body:
+            try:
+                v = float(body[key])
+            except (TypeError, ValueError):
+                raise ApiError(what)
+            if not lo <= v <= hi:
+                raise ApiError(what)
+            cfg[key] = v
+    if "allow_password" in body:
+        if not body["allow_password"] and not auth.has_keys():
+            raise ApiError("Сначала добавьте ключ SSH, иначе войти будет нельзя.", 409)
+        cfg["allow_password"] = bool(body["allow_password"])
     if "allowed_hosts" in body:
         hosts = [str(h).strip().lower() for h in body["allowed_hosts"] if str(h).strip()]
         if any(not all(c.isalnum() or c in ".-:" for c in h) for h in hosts):
@@ -75,6 +80,32 @@ def account_delete(body: dict, ctx) -> Dict[str, Any]:
     return {"ok": True}
 
 
+def key_add(body: dict, ctx) -> Dict[str, Any]:
+    name = need(body, "name")
+    if name not in auth.list_users():
+        raise ApiError("Нет такой учётной записи панели.", 404)
+    err = auth.add_key(name, need(body, "key"))
+    if err:
+        raise ApiError(err)
+    ctx.audit("panel-key-add", name)
+    return {"ok": True, "keys": auth.list_keys(name)}
+
+
+def key_del(body: dict, ctx) -> Dict[str, Any]:
+    name = need(body, "name")
+    try:
+        idx = int(body.get("index"))
+    except (TypeError, ValueError):
+        raise ApiError("Нужен номер ключа.")
+    if not config.load().get("allow_password", True) and sum(len(auth.list_keys(u)) for u in auth.list_users()) <= 1:
+        raise ApiError("Это последний ключ, а вход по паролю отключён: удаление закроет доступ.", 409)
+    err = auth.del_key(name, idx)
+    if err:
+        raise ApiError(err)
+    ctx.audit("panel-key-delete", f"{name} #{idx + 1}")
+    return {"ok": True, "keys": auth.list_keys(name)}
+
+
 def power(body: dict, ctx) -> Dict[str, Any]:
     from .util import run
     act = need(body, "action")
@@ -94,4 +125,4 @@ def audit(q: dict) -> Dict[str, Any]:
 
 
 GET = {"settings": get_settings, "audit": audit}
-POST = {"settings": set_settings, "password": password, "account_add": account_add, "account_delete": account_delete, "power": power}
+POST = {"settings": set_settings, "password": password, "account_add": account_add, "account_delete": account_delete, "key_add": key_add, "key_del": key_del, "power": power}

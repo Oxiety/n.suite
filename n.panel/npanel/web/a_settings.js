@@ -16,9 +16,28 @@
         var box = h('div', { cls: 'pad' }); pane.appendChild(box);
         D.get('panel/settings').then(function (d) {
           cfg = d.config; accounts = d.accounts;
-          var hours = h('input', { type: 'number', value: cfg.session_hours, min: 0.25, max: 168, step: 0.25, style: { width: '90px' } }), hosts = h('input', { type: 'text', value: cfg.allowed_hosts.join(', '), style: { flex: 1 }, placeholder: 'panel.example.com' }), up = h('input', { type: 'number', value: cfg.max_upload_mb, min: 1, max: 10240, style: { width: '90px' } });
-          box.appendChild(D.group('Сеанс и доступ', [h('div', { cls: 'row' }, h('label', { text: 'Сеанс, часов без активности' }), hours), h('div', { cls: 'row' }, h('label', { text: 'Разрешённые имена сервера' }), hosts), h('div', { cls: 'dim tiny', text: 'Домены, по которым открывается панель через nginx. Адреса localhost и числовые IP разрешены всегда.' }),
-            h('div', { cls: 'row' }, h('label', { text: 'Лимит загрузки, МБ' }), up), h('div', { cls: 'row' }, D.btn('Сохранить', function () { D.post('panel/settings', { session_hours: hours.value, allowed_hosts: hosts.value.split(',').map(function (s) { return s.trim(); }).filter(Boolean), max_upload_mb: up.value }).then(function () { D.toast('Сохранено'); }).catch(D.fail); }, { primary: true, icon: 'save' }))]));
+          var idle = h('input', { type: 'number', value: cfg.idle_minutes, min: 1, max: 1440, step: 1, style: { width: '90px' } }), leave = h('input', { type: 'number', value: cfg.leave_seconds, min: 15, max: 3600, step: 5, style: { width: '90px' } });
+          var hosts = h('input', { type: 'text', value: cfg.allowed_hosts.join(', '), style: { flex: 1 }, placeholder: 'panel.example.com' }), up = h('input', { type: 'number', value: cfg.max_upload_mb, min: 1, max: 10240, style: { width: '90px' } });
+          var pwOn = h('input', { type: 'checkbox', checked: !!cfg.allow_password });
+          box.appendChild(D.group('Сеанс и доступ', [h('div', { cls: 'row' }, h('label', { text: 'Закрывать сеанс после простоя, минут' }), idle), h('div', { cls: 'row' }, h('label', { text: 'и после закрытия вкладки, секунд' }), leave),
+            h('div', { cls: 'dim tiny', text: 'Простой считается по действиям человека; обновление графиков сеанс не продлевает. Вернуться в закрытую вкладку можно в пределах этого времени.' }),
+            h('label', { cls: 'chk' }, pwOn, 'Разрешить вход по паролю (если выключить, войти можно только по ключу SSH)'),
+            h('div', { cls: 'row' }, h('label', { text: 'Разрешённые имена сервера' }), hosts), h('div', { cls: 'dim tiny', text: 'Домены, по которым открывается панель через nginx. Адреса localhost и числовые IP разрешены всегда.' }),
+            h('div', { cls: 'row' }, h('label', { text: 'Лимит загрузки, МБ' }), up), h('div', { cls: 'row' }, D.btn('Сохранить', function () { D.post('panel/settings', { idle_minutes: idle.value, leave_seconds: leave.value, allow_password: pwOn.checked, allowed_hosts: hosts.value.split(',').map(function (x) { return x.trim(); }).filter(Boolean), max_upload_mb: up.value }).then(function () { D.toast('Сохранено'); }).catch(D.fail); }, { primary: true, icon: 'save' }))]));
+          var klist = h('div'), keys = d.keys || {};
+          function drawKeys() {
+            D.clear(klist); var n = 0;
+            Object.keys(keys).forEach(function (u) { keys[u].forEach(function (k, i) { n++; var parts = k.split(' ');
+              klist.appendChild(h('div', { cls: 'row' }, D.ico('key', ''), h('span', { text: u + ': ' + (parts.slice(2).join(' ') || 'без комментария') + '  ' + parts[1].slice(-12), style: { flex: 1, wordBreak: 'break-all' } }),
+                D.btn('Удалить', function () { D.confirm('Удалить этот ключ учётной записи «' + u + '»?', { danger: true }).then(function (ok) { if (ok) D.post('panel/key_del', { name: u, index: i }).then(function (r) { keys[u] = r.keys; drawKeys(); }).catch(D.fail); }); }, { danger: true, icon: 'del' }))); }); });
+            if (!n) klist.appendChild(h('div', { cls: 'dim', text: 'Ключей нет: вход возможен только по паролю.' }));
+            klist.querySelectorAll('svg').forEach(function (sv) { sv.style.cssText = 'width:20px;height:20px'; });
+          }
+          drawKeys();
+          box.appendChild(D.group('Ключи SSH для входа', [klist, h('div', { cls: 'row' }, D.btn('Добавить ключ…', function () {
+            D.form({ title: 'Добавить публичный ключ', icon: 'key', ok: 'Добавить', fields: [{ key: 'name', label: 'Учётная запись', value: D.user }, { key: 'key', type: 'textarea', rows: 4, label: 'Публичный ключ', hint: 'строка из файла .pub: ssh-ed25519 AAAA…' }] })
+              .then(function (v) { if (v) D.post('panel/key_add', { name: v.name.trim(), key: v.key }).then(function (r) { keys[v.name.trim()] = r.keys; drawKeys(); D.toast('Ключ добавлен'); }).catch(D.fail); });
+          }, { icon: 'plus' })), h('div', { cls: 'dim tiny', text: 'Приватный ключ создаётся на вашем устройстве: ssh-keygen -t ed25519 -N "" -f panel_key. Сюда вставляется только panel_key.pub. Нужны ключи Ed25519 без парольной фразы.' })]));
           box.appendChild(D.group('Мой пароль', h('div', { cls: 'row' }, D.btn('Сменить пароль…', function () {
             D.form({ title: 'Смена пароля', icon: 'key', ok: 'Сменить', fields: [{ key: 'old', type: 'password', label: 'Текущий пароль' }, { key: 'n1', type: 'password', label: 'Новый пароль', hint: 'не менее 10 знаков' }, { key: 'n2', type: 'password', label: 'Повторите' }], validate: function (v) { return v.n1 !== v.n2 ? 'Пароли не совпадают.' : true; } }).then(function (v) { if (v) D.post('panel/password', { old: v.old, new: v.n1 }).then(function () { D.toast('Пароль изменён'); }).catch(D.fail); });
           }, { icon: 'key' }))));
