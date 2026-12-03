@@ -100,7 +100,7 @@
     function setMode(m) {
       mode = m; keyBox.style.display = m === 'key' ? '' : 'none'; passBox.style.display = m === 'key' ? 'none' : '';
       tabKey.style.fontWeight = m === 'key' ? '700' : ''; tabPass.style.fontWeight = m === 'password' ? '700' : '';
-      tabKey.style.display = methods.key ? '' : 'none'; tabPass.style.display = methods.password ? '' : 'none';
+      var both = methods.key && methods.password; tabKey.style.display = both ? '' : 'none'; tabPass.style.display = both ? '' : 'none';
     }
     function fail(e) { err.textContent = e.message || String(e); pass.value = ''; }
     function go() {
@@ -126,7 +126,7 @@
     }
     [u, pass].forEach(function (i) { i.addEventListener('keydown', function (e) { if (e.key === 'Enter') go(); }); });
     box.appendChild(h('div', { cls: 'dlg' }, h('div', { cls: 'lg-h' }, D.ico('logo'), h('div', null, h('div', { text: 'n.panel' }), h('div', { cls: 'tiny', text: 'Управление сервером', style: { fontWeight: 400 } }))),
-      h('div', { cls: 'lg-b' }, setup ? h('div', { text: 'Учётных записей пока нет. Создайте первую командой на сервере:\nsudo npanel passwd ИМЯ', style: { whiteSpace: 'pre-wrap', background: '#fff8d6', padding: '8px', border: '1px solid #cdb' } }) : null,
+      h('div', { cls: 'lg-b' }, setup ? h('div', { text: 'Учётных записей пока нет. Создайте первую командой на сервере:\nsudo npanel passwd ИМЯ', style: { whiteSpace: 'pre-wrap', background: '#fff8d6', color: '#222', padding: '8px', border: '1px solid #cdb' } }) : null,
         h('label', { text: 'Имя' }), u, h('div', { cls: 'row' }, tabKey, tabPass), keyBox, passBox, warn, err, h('div', { cls: 'row', style: { justifyContent: 'flex-end' } }, btn))));
     box.classList.add('on');
     D.wins.slice().forEach(function (w) { w.close(); });

@@ -1,7 +1,7 @@
 /* n.panel: ядро рабочего стола: окна, панель задач, меню «Пуск», диалоги, таблицы, графики, запросы к API. */
 (function () {
   'use strict';
-  var D = window.Desk = { apps: {}, order: [], wins: [], z: 10, user: '', csrf: '', host: '', version: '', theme: 'xp' };
+  var D = window.Desk = { apps: {}, order: [], wins: [], z: 10, user: '', csrf: '', host: '', version: '', theme: 'nui' };
 
   /* ── DOM ─────────────────────────────────────────────────────────────────── */
   function h(tag, p) {
@@ -392,17 +392,19 @@
       if (!w || !hh) return;
       cv.width = w * r; cv.height = hh * r;
       var g = cv.getContext('2d'); g.scale(r, r); g.clearRect(0, 0, w, hh);
-      g.strokeStyle = '#0a4a0a'; g.lineWidth = 1;
+      var css = getComputedStyle(document.documentElement), cvar = function (n, d) { return css.getPropertyValue(n).trim() || d; };
+      var palette = { '#4f4': cvar('--g-a', '#4f4'), '#3f3': cvar('--g-a', '#3f3'), '#fd4': cvar('--g-b', '#fd4'), '#6cf': cvar('--g-c', '#6cf') };
+      g.strokeStyle = cvar('--g-grid', '#0a4a0a'); g.lineWidth = 1;
       for (var i = 1; i < 4; i++) { var y = Math.round(hh * i / 4) + .5; g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
       var m = max || Math.max.apply(null, [1].concat.apply([], series.map(function (s) { return s.data; }))) * 1.15;
       series.forEach(function (s) {
         var d = s.data; if (d.length < 2) return;
-        g.strokeStyle = s.color || '#3f3'; g.lineWidth = 1.5; g.beginPath();
+        g.strokeStyle = palette[s.color || '#3f3'] || s.color; g.lineWidth = 1.5; g.beginPath();
         var pts = o.points || 90, step = (w - 1) / (pts - 1);
         d.forEach(function (v, j) { var x = w - 1 - (d.length - 1 - j) * step, yy = hh - 2 - (hh - 4) * Math.min(v, m) / m; if (j === 0) g.moveTo(x, yy); else g.lineTo(x, yy); });
         g.stroke();
       });
-      g.fillStyle = '#7f7'; g.font = '10px sans-serif'; g.fillText(fmt ? fmt(m) : Math.round(m), 4, 11);
+      g.fillStyle = cvar('--g-text', '#7f7'); g.font = '10px sans-serif'; g.fillText(fmt ? fmt(m) : Math.round(m), 4, 11);
     };
     return cv;
   };
@@ -463,7 +465,7 @@
     window.addEventListener('resize', function () { D.wins.forEach(function (w) { if (w.onResize) w.onResize(); }); });
     document.addEventListener('contextmenu', function (e) { if (!e.target.closest('input,textarea,.log,pre.out,.dlg-m')) e.preventDefault(); });
     D.get('session', { open: 1 }).then(function (s) {
-      D.idle = s.idle; D.setTheme(s.theme || 'xp'); D.version = s.version;
+      D.idle = s.idle; D.setTheme(s.theme || 'nui'); D.version = s.version;
       if (s.auth) { D.csrf = s.csrf; D.user = s.user; D.host = s.hostname; D.start(); } else D.showLogin('', s.setup);
     }).catch(function (e) { D.showLogin(e.message); });
   };

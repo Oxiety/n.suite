@@ -6,7 +6,7 @@ from typing import Any, Dict
 from . import __version__, auth, config
 from .util import ApiError, need, opt
 
-THEMES = ("xp", "classic")
+THEMES = ("nui", "xp", "classic")
 
 
 def get_settings(q: dict) -> Dict[str, Any]:

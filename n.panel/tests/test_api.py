@@ -445,3 +445,14 @@ class TlsTests(unittest.TestCase):
         finally:
             os.environ.pop("NPANEL_ROOT", None)
             shutil.rmtree(tmp, ignore_errors=True)
+
+
+class ThemeTests(Base):
+    def test_default_theme_is_nui_and_switchable(self):
+        self.login()
+        self.assertEqual(self.call("/api/session")[1]["theme"], "nui")
+        self.assertIn("nui", self.call("/api/panel/settings")[1]["themes"])
+        self.assertEqual(self.call("/api/panel/settings", {"theme": "classic"})[0], 200)
+        self.assertEqual(self.call("/api/session")[1]["theme"], "classic")
+        self.assertEqual(self.call("/api/panel/settings", {"theme": "nui"})[0], 200)
+        self.assertEqual(self.call("/api/panel/settings", {"theme": "neon"})[0], 400)

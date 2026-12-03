@@ -1,4 +1,4 @@
-/* n.panel: оформление в духе классических рабочих столов (две темы: xp и classic). Без внешних файлов. */
+/* n.panel: оформление. Темы: nui (фирменная n.ui, по умолчанию), xp и classic (в духе классических рабочих столов). Без внешних файлов. */
 :root{
   --font:Tahoma,"Segoe UI",Verdana,Arial,sans-serif; --mono:"Lucida Console","DejaVu Sans Mono",Consolas,monospace; --fs:12px;
   --tb-h:32px; --win-bg:#ece9d8; --win-fg:#000; --face:#ece9d8; --field:#fff; --sel:#316ac5; --sel-fg:#fff; --dim:#6b6b6b;
@@ -10,6 +10,7 @@
   --task:linear-gradient(#3168d5 0,#4993e6 3%,#3168d5 6%,#245edb 40%,#245edb 88%,#1941a5 96%,#1941a5);
   --btn-bg:linear-gradient(#fff,#ecebe5 86%,#d8d0c4); --btn-border:#003c74; --btn-radius:3px;
   --start:linear-gradient(#5db85d,#3c963c 12%,#2f8a2f 50%,#3c963c 90%,#2c7a2c); --menu-bg:#fff; --menu-side:linear-gradient(#245edb,#1c52c8);
+  --g-a:#4f4; --g-b:#fd4; --g-c:#6cf; --g-grid:#0a4a0a; --g-text:#7f7;
 }
 html[data-theme=classic]{
   --win-bg:#c0c0c0; --face:#c0c0c0; --sel:#000080; --line:#808080; --title:linear-gradient(90deg,#000080,#1084d0);
@@ -157,6 +158,88 @@ html[data-theme=classic] .ctx{background:#c0c0c0;border:2px outset #fff}
 .tiny{font-size:11px}.nowrap{white-space:nowrap}.grow{flex:1}.mono{font-family:var(--mono)}
 .perm{border-collapse:collapse}.perm td,.perm th{padding:4px 12px;text-align:center;border:1px solid #d8d8c8}
 .chk{display:flex;align-items:center;gap:5px}.chk input{width:15px;height:15px}
+/* ── фирменная тема n.ui: чёрно-синий фон, лавандовые и фиолетовые акценты, плоские окна ── */
+html[data-theme=nui]{
+  color-scheme:dark;
+  --font:system-ui,"Segoe UI",Inter,Roboto,"Helvetica Neue",Arial,sans-serif; --mono:"JetBrains Mono","Cascadia Mono","DejaVu Sans Mono",Consolas,monospace; --fs:13px; --tb-h:42px;
+  --win-bg:#14122b; --win-fg:#e2e2f5; --face:#1a1738; --field:#0f0d24; --sel:#2d266e; --sel-fg:#fff; --dim:#797ea8; --line:#2f2b63;
+  --ok:#70e6b8; --warn:#ff9f80; --bad:#ff6b8c;
+  --title:linear-gradient(#1f1b46,#17142f); --title-off:#13112a; --title-fg:#e2e2f5; --win-border:#3b3680; --win-radius:10px;
+  --desk:radial-gradient(ellipse 70% 55% at 15% 0,rgba(139,109,255,.28),transparent 70%),radial-gradient(ellipse 60% 60% at 95% 100%,rgba(96,140,255,.22),transparent 70%),#0c0a1e;
+  --task:#100e26; --btn-bg:linear-gradient(#262255,#1d1a40); --btn-border:#3b3680; --btn-radius:6px;
+  --start:linear-gradient(135deg,#8b6dff,#608cff); --menu-bg:#14122b; --menu-side:#1a1738;
+  --g-a:#b7a8ff; --g-b:#70e6b8; --g-c:#608cff; --g-grid:#2a2660; --g-text:#797ea8;
+}
+html[data-theme=nui] input[type=checkbox],html[data-theme=nui] input[type=radio]{accent-color:#8b6dff}
+html[data-theme=nui] ::selection{background:#8b6dff;color:#fff}
+html[data-theme=nui] *{scrollbar-width:thin;scrollbar-color:#3b3680 transparent}
+html[data-theme=nui] .dicon:hover,html[data-theme=nui] .dicon.on{background:rgba(139,109,255,.25);border-color:rgba(183,168,255,.45)}
+html[data-theme=nui] .win{border:1px solid var(--win-border);box-shadow:0 12px 40px rgba(0,0,0,.6),0 0 0 1px rgba(183,168,255,.06)}
+html[data-theme=nui] .win.max{border-width:0;border-radius:0}
+html[data-theme=nui] .win-title{height:32px;font-weight:600;text-shadow:none;border-radius:9px 9px 0 0;border-bottom:1px solid var(--line)}
+html[data-theme=nui] .win.max .win-title{border-radius:0}
+html[data-theme=nui] .win:not(.active) .win-title{color:var(--dim)}
+html[data-theme=nui] .wb{width:26px;height:22px;border:0;border-radius:6px;background:transparent;color:#b0b3d8}
+html[data-theme=nui] .wb:hover{background:#2d266e;color:#fff;filter:none}html[data-theme=nui] .wb.x{background:transparent}html[data-theme=nui] .wb.x:hover{background:#ff6b8c;color:#0c0a1e}
+html[data-theme=nui] #taskbar{border-top:1px solid var(--line);box-shadow:none}
+html[data-theme=nui] #start{margin:4px 6px 4px 6px;padding:0 14px 0 10px;border-radius:8px;font:700 14px var(--font);font-style:normal;text-shadow:none;color:#fff;letter-spacing:.2px}
+html[data-theme=nui] .tbtn{color:var(--win-fg);background:#1a1738;border:1px solid var(--line);border-radius:6px;margin:4px 0}
+html[data-theme=nui] .tbtn.on{background:#2d266e;border-color:#8b6dff;box-shadow:none}
+html[data-theme=nui] #tray{color:#b7a8ff;background:transparent;border-left:1px solid var(--line)}
+html[data-theme=nui] #startmenu{border:1px solid var(--win-border);border-radius:12px 12px 0 0;box-shadow:0 -8px 40px rgba(0,0,0,.6)}
+html[data-theme=nui] .sm-head{background:linear-gradient(135deg,#2d266e,#1a1738);text-shadow:none;color:#e2e2f5}
+html[data-theme=nui] .sm-head svg{background:transparent;padding:0}
+html[data-theme=nui] .sm-l{background:var(--menu-bg)}html[data-theme=nui] .sm-r{background:#100e26;border-left:1px solid var(--line)}
+html[data-theme=nui] .sm-i{color:var(--win-fg)}html[data-theme=nui] .sm-i:hover{background:var(--sel);color:#fff}html[data-theme=nui] .sm-sep{background:var(--line)}
+html[data-theme=nui] .sm-foot{background:#100e26;border-top:1px solid var(--line)}
+html[data-theme=nui] button.btn,html[data-theme=nui] .btn{color:var(--win-fg)}
+html[data-theme=nui] .btn:hover:not(:disabled){box-shadow:inset 0 0 0 1px #8b6dff;background:#2d266e}
+html[data-theme=nui] .btn:active:not(:disabled){background:#2d266e}html[data-theme=nui] .btn:disabled{color:#555a85}
+html[data-theme=nui] .btn.primary{background:linear-gradient(135deg,#8b6dff,#608cff);border-color:#8b6dff;color:#fff;box-shadow:none}
+html[data-theme=nui] .btn.primary:hover:not(:disabled){filter:brightness(1.12);box-shadow:none;background:linear-gradient(135deg,#8b6dff,#608cff)}
+html[data-theme=nui] .btn.danger{color:#ff6b8c}
+html[data-theme=nui] input[type=text],html[data-theme=nui] input[type=password],html[data-theme=nui] input[type=number],html[data-theme=nui] input[type=search],html[data-theme=nui] select,html[data-theme=nui] textarea{background:var(--field);color:var(--win-fg);border:1px solid #3b3680;border-radius:5px}
+html[data-theme=nui] input:focus,html[data-theme=nui] textarea:focus,html[data-theme=nui] select:focus{border-color:#b7a8ff;outline:0;box-shadow:0 0 0 2px rgba(139,109,255,.3)}
+html[data-theme=nui] .toolbar{background:var(--face)}
+html[data-theme=nui] .split>.side{background:#100e26;color:var(--win-fg);border-right:1px solid var(--line)}
+html[data-theme=nui] .side a{color:#b7a8ff}html[data-theme=nui] .side h4{color:#797ea8;text-transform:uppercase;font-size:10.5px;letter-spacing:.8px}
+html[data-theme=nui] .statusbar{color:#9a9ec8}
+html[data-theme=nui] .tbl th{background:#1a1738;border:0;border-bottom:1px solid var(--line);color:#b7a8ff;font-weight:600}
+html[data-theme=nui] .tbl td{border-bottom:1px solid #1d1a40}
+html[data-theme=nui] .tbl tr:not(.sel):hover td{background:#1a1738}
+html[data-theme=nui] .badge{background:#2d266e;color:#b7a8ff}html[data-theme=nui] .badge.ok{background:rgba(112,230,184,.15);color:#70e6b8}
+html[data-theme=nui] .badge.bad{background:rgba(255,107,140,.16);color:#ff6b8c}html[data-theme=nui] .badge.warn{background:rgba(255,159,128,.16);color:#ff9f80}
+html[data-theme=nui] .dot.ok{background:#70e6b8}html[data-theme=nui] .dot.bad{background:#ff6b8c}html[data-theme=nui] .dot.warn{background:#ff9f80}
+html[data-theme=nui] .tab{background:#1a1738;color:#9a9ec8;border:1px solid var(--line);border-bottom:0;border-radius:6px 6px 0 0}
+html[data-theme=nui] .tab.on{background:#14122b;color:#fff;border-top:2px solid #8b6dff}
+html[data-theme=nui] .pane{background:#14122b}
+html[data-theme=nui] .grp{background:transparent;border:1px solid var(--line);border-radius:8px}
+html[data-theme=nui] .grp>h3{background:#14122b;color:#b7a8ff;font-weight:600}
+html[data-theme=nui] .bar{background:#0f0d24;border:1px solid #3b3680;border-radius:6px}
+html[data-theme=nui] .bar i{background:linear-gradient(90deg,#8b6dff,#608cff)}
+html[data-theme=nui] .bar.warn i{background:#ff9f80}html[data-theme=nui] .bar.bad i{background:#ff6b8c}
+html[data-theme=nui] .bar b{color:#e2e2f5;text-shadow:0 0 3px #000}
+html[data-theme=nui] canvas.graph{background:#0c0a1e;border:1px solid var(--line);border-radius:6px}
+html[data-theme=nui] pre.out,html[data-theme=nui] .log,html[data-theme=nui] .term{background:#0a0818;color:#d4d4f2}
+html[data-theme=nui] .term .in{background:#100e26;border-top:1px solid var(--line);color:#b7a8ff}
+html[data-theme=nui] .term .in input{background:#0a0818;color:#e2e2f5;border-color:#3b3680}
+html[data-theme=nui] .editor{background:var(--field);color:var(--win-fg)}
+html[data-theme=nui] #modal{background:rgba(6,5,16,.62);backdrop-filter:blur(3px)}
+html[data-theme=nui] .dlg{border:1px solid var(--win-border);border-radius:12px;box-shadow:0 16px 60px rgba(0,0,0,.7)}
+html[data-theme=nui] .dlg .win-title{border-radius:11px 11px 0 0}
+html[data-theme=nui] .ctx{background:#1a1738;color:var(--win-fg);border:1px solid #3b3680;border-radius:8px;box-shadow:0 8px 30px rgba(0,0,0,.6)}
+html[data-theme=nui] .ctx div:hover{background:var(--sel);color:#fff}html[data-theme=nui] .ctx div.off{color:#555a85}html[data-theme=nui] .ctx hr{border-top-color:var(--line)}
+html[data-theme=nui] .toast{background:#1d1a40;color:var(--win-fg);border:1px solid #544e96;border-radius:8px;box-shadow:0 8px 30px rgba(0,0,0,.6)}
+html[data-theme=nui] .toast.bad{background:#3a1830;border-color:#ff6b8c;color:#ffd6e0}
+html[data-theme=nui] .lg-h{background:linear-gradient(135deg,#2d266e,#1a1738);text-shadow:none;color:#e2e2f5;border-radius:11px 11px 0 0}
+html[data-theme=nui] .lg-h svg{background:transparent;padding:0}
+html[data-theme=nui] .err{color:#ff6b8c}
+html[data-theme=nui] .perm td,html[data-theme=nui] .perm th{border-color:var(--line)}
+html[data-theme=nui] .lg-c{fill:#8b6dff}
+@media (max-width:760px),(pointer:coarse) and (max-width:1024px){
+  html[data-theme=nui] .win{border-width:0;border-radius:0}html[data-theme=nui] .win-title{height:36px;border-radius:0}
+  html[data-theme=nui] .wb{width:34px;height:30px}html[data-theme=nui]{--fs:14px;--tb-h:46px}
+}
 /* телефоны: окна на весь экран, крупнее цели касания */
 @media (max-width:760px),(pointer:coarse) and (max-width:1024px){
   :root{--fs:14px;--tb-h:44px}

@@ -12,7 +12,7 @@ DEFAULTS: Dict[str, Any] = {
     "session_hours": 8,
     "max_upload_mb": 512,
     "shell_timeout": 600,
-    "theme": "xp",
+    "theme": "nui",
     "tls": False,                 # HTTPS с сертификатом из /etc/n-panel/tls (нужен для входа по ключу из браузера)
     "allow_password": True,       # вход по паролю; установщик выключает его, если есть ключи
     "idle_minutes": 10,           # сеанс закрывается после стольких минут без действий пользователя
