@@ -46,15 +46,17 @@ if [[ -e "$BIN/npanel" ]] && ! grep -q "$MARK" "$BIN/npanel" 2>/dev/null; then
   die "$BIN/npanel уже существует и не принадлежит n.panel. Ничего не изменено."
 fi
 
-# Нужна программа ss для вкладки «Открытые порты»; без неё остальное работает.
-if ! command -v ss >/dev/null; then
+# Нужны ss (открытые порты) и crontab (планировщик); без них остальное работает, окна покажут кнопку «Установить».
+for pair in "ss:iproute2" "crontab:cron"; do
+  tool=${pair%%:*}; pkg=${pair##*:}
+  command -v "$tool" >/dev/null && continue
   if [[ $ASSUME_YES -eq 1 ]] && command -v apt-get >/dev/null; then
-    DEBIAN_FRONTEND=noninteractive apt-get install -y iproute2 >/dev/null 2>&1 \
-      || warn "Не удалось установить iproute2 (нет сети?). Позже: sudo apt-get install iproute2. Установка продолжается."
+    DEBIAN_FRONTEND=noninteractive apt-get install -y "$pkg" >/dev/null 2>&1 \
+      || warn "Не удалось установить $pkg (нет сети?). Позже: sudo apt-get install $pkg. Установка продолжается."
   else
-    warn "Не найдена программа ss: вкладка «Открытые порты» не заработает. Установите: sudo apt-get install iproute2"
+    warn "Не найдена программа $tool. Установите: sudo apt-get install $pkg (или кнопкой в окне панели)."
   fi
-fi
+done
 
 NUI_SRC=""
 for c in "$ROOT/nui" "$ROOT/../n.ui/nui"; do [[ -d "$c" ]] && { NUI_SRC="$c"; break; }; done

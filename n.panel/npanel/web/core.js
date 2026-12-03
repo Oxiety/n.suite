@@ -66,7 +66,7 @@
       return r.json().catch(function () { return {}; }).then(function (d) {
         if (r.ok) return d;
         if (r.status === 401 && D.user) { D.showLogin('Сеанс завершён (простой или нет связи с панелью дольше минуты). Войдите снова.'); }
-        var e = new Error(d.error || ('Ошибка ' + r.status)); e.status = r.status; throw e;
+        var e = new Error(d.error || ('Ошибка ' + r.status)); e.status = r.status; e.pkg = d.pkg || ''; e.where = url.split('?')[0].replace('/api/', ''); throw e;
       });
     }, function () { var e = new Error('Нет связи с панелью. Проверьте подключение или SSH-туннель.'); e.status = 0; throw e; });
   };
@@ -89,7 +89,7 @@
     var m = e && e.message ? e.message : String(e), now = Date.now();
     if (m === lastToast.t && now - lastToast.at < 8000) return;  /* опрос не спамит одним и тем же */
     lastToast = { t: m, at: now };
-    D.toast(m, 'bad');
+    D.toast(e && e.where && e.status !== 401 ? m + '  [' + e.where + ', код ' + e.status + ']' : m, 'bad');
   };
   D.url = function (path, p) { return '/api/' + path + qs(p); };
 
