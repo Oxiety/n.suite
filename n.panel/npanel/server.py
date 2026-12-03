@@ -13,12 +13,12 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Dict, Optional
 
-from . import __version__, accounts, auth, config, cron, files, logs, net, panelapi, shell, services, software, sysinfo
+from . import __version__, accounts, auth, care, config, cron, files, logs, net, panelapi, shell, services, software, sysinfo
 from .util import ApiError
 
 WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
 MODULES = {"sys": sysinfo, "files": files, "shell": shell, "services": services, "logs": logs, "users": accounts, "net": net,
-           "cron": cron, "soft": software, "panel": panelapi}
+           "cron": cron, "soft": software, "panel": panelapi, "care": care}
 CSP = ("default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; worker-src blob:; "
        "frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'")
 MAX_JSON = 8 * 1024 * 1024

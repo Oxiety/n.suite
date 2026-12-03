@@ -467,3 +467,18 @@ class MissingToolTests(Base):
         st, data = self.call("/api/cron/get?user=root")[:2]
         self.assertEqual(st, 501)
         self.assertEqual(data.get("pkg"), "cron")
+
+
+class CareTests(Base):
+    def test_health_clean_notes_backup(self):
+        self.login()
+        d = self.call("/api/care/health")[1]
+        self.assertTrue(d["items"])
+        self.assertTrue(all(i["level"] in ("ok", "warn", "bad") for i in d["items"]))
+        self.assertIn("items", self.call("/api/care/clean")[1])
+        self.assertEqual(self.call("/api/care/notes", {"text": "привет"})[0], 200)
+        self.assertEqual(self.call("/api/care/notes")[1]["text"], "привет")
+        self.assertEqual(self.call("/api/care/backup", {"paths": ["/nonexistent-x"]})[0], 404)
+        self.assertEqual(self.call("/api/care/backup_delete", {"name": "../x.tar.gz"})[0], 400)
+        self.assertEqual(self.call("/api/care/clean", {"ids": ["rm-rf"]})[0], 400)
+        self.assertEqual(self.call("/api/care/certs")[0], 200)
