@@ -186,7 +186,7 @@ class Handler(BaseHTTPRequestHandler):
             # open=1 — страница только что открыта человеком (это действие); без него — фоновый опрос
             s = auth.session(self.sid(), activity=(q.get("open") or [""])[0] == "1")
             cfg = config.load()
-            info = {"auth": bool(s), "version": __version__, "theme": cfg.get("theme", "xp"), "setup": not auth.list_users(),
+            info = {"auth": bool(s), "version": __version__, "theme": cfg.get("theme", "nui"), "setup": not auth.list_users(),
                     "methods": {"key": auth.has_keys(), "password": bool(cfg.get("allow_password", True))}}
             if s:
                 import platform

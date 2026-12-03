@@ -39,7 +39,7 @@
     function edit() { groups(); }
     function groups() {
       var u = cu(); if (!u) return;
-      var boxes = {}, list = h('div', { style: { maxHeight: '240px', overflow: 'auto', border: '1px solid #aaa', padding: '6px', background: '#fff', width: '100%' } });
+      var boxes = {}, list = h('div', { style: { maxHeight: '240px', overflow: 'auto', border: '1px solid var(--line)', padding: '6px', background: 'var(--field)', width: '100%' } });
       data.groups.filter(function (g) { return !g.system || ['sudo', 'adm', 'docker', 'www-data', 'systemd-journal', 'users'].indexOf(g.name) >= 0; }).forEach(function (g) {
         var c = h('input', { type: 'checkbox', checked: u.groups.indexOf(g.name) >= 0, disabled: g.name === u.group }); boxes[g.name] = c; list.appendChild(h('label', { cls: 'chk' }, c, g.name + (g.name === u.group ? ' (основная)' : '')));
       });

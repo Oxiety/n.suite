@@ -22,7 +22,7 @@
         } },
         { id: 'sys', title: 'Системные', render: function (pane) {
           var box = h('div', { cls: 'content plain pad' });
-          ov.system.forEach(function (f) { box.appendChild(D.group(f.path, h('pre', { cls: 'out', style: { maxHeight: '220px', background: '#f6f6f0', color: '#222' }, text: f.text }))); });
+          ov.system.forEach(function (f) { box.appendChild(D.group(f.path, h('pre', { cls: 'out', style: { maxHeight: '220px', background: 'var(--face)', color: 'var(--win-fg)' }, text: f.text }))); });
           Object.keys(ov.periodic).forEach(function (k) { box.appendChild(D.group('Скрипты /etc/cron.' + k, h('div', { text: ov.periodic[k].join(', ') || 'нет' }))); });
           pane.appendChild(box);
         } },

@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var I = {
-    logo: '<circle cx="16" cy="16" r="14" fill="#3c963c"/><path d="M9 23V9h3l8 10V9h3v14h-3L12 13v10z" fill="#fff"/>',
+    logo: '<circle class="lg-c" cx="16" cy="16" r="14" fill="#3c963c"/><path d="M9 23V9h3l8 10V9h3v14h-3L12 13v10z" fill="#fff"/>',
     computer: '<rect x="3" y="4" width="26" height="18" rx="2" fill="#c9d3e6" stroke="#4a5a7a"/><rect x="5.5" y="6.5" width="21" height="13" fill="#2d6bd6"/><path d="M5.5 6.5h21v5l-21 4z" fill="#6fa4f0" opacity=".6"/><rect x="12" y="23" width="8" height="3" fill="#8a96ad"/><rect x="8" y="26" width="16" height="2.5" rx="1" fill="#6b7790"/>',
     folder: '<path d="M2 8c0-1 .8-2 2-2h8l3 3h13c1 0 2 .8 2 2v14c0 1-.8 2-2 2H4c-1.200 0-2-1-2-2z" fill="#e8b835" stroke="#a37a10"/><path d="M2 13h28v13c0 1-.8 2-2 2H4c-1.200 0-2-1-2-2z" fill="#f7d46a" stroke="#a37a10"/>',
     folderopen: '<path d="M2 7c0-1 .8-2 2-2h8l3 3h11c1 0 2 .8 2 2v3H2z" fill="#d9a82a" stroke="#a37a10"/><path d="M5 13h25l-4 14H2z" fill="#f7d46a" stroke="#a37a10"/>',
