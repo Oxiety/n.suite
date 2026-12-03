@@ -5,7 +5,7 @@
   python3 tools/noemoji.py --fix      заменить на текст / убрать
 
 Эмодзи в n.suite не используются: ни в интерфейсе, ни в документации, ни в тестах.
-Исключение: значки папок и файлов в проводнике (n.exp) и в дереве прав (stk/perms.py): см. ALLOWED.
+Исключения: боты Telegram (n.bots) целиком и значки папок и файлов в проводнике (n.exp) и в дереве прав (stk/perms.py): см. ALLOWED.
 Обычные символы интерфейса (стрелки ← ↑ → ↓, рамки, ● ○ ▲ ▸ ✓ ✗ ★) разрешены:
 они не входят в набор Emoji и одинаково выглядят в любом терминале, включая телефонные.
 """
@@ -43,6 +43,7 @@ TAGS = {
 ALLOWED = {
     "n.stk/stk/perms.py": "\U0001F4C1\U0001F4C2\U0001F4C4",
     "n.exp/nexp/": "\U0001F4C1\U0001F4C2\U0001F4C4\U0001F517\U0001F5BC\U0001F3B5\U0001F3AC\U0001F4E6\U0001F4DD\U0001F4BE\U0001F9E9",
+    "n.bots/": "*",                                    # в ботах эмодзи оставлены: это часть живого языка и кнопок Telegram
     "n.exp/tests/": "\U0001F4C1\U0001F4C2\U0001F4C4\U0001F517\U0001F5BC\U0001F3B5\U0001F3AC\U0001F4E6\U0001F4DD\U0001F4BE\U0001F9E9",
 }
 SKIP_DIRS = {".git", "__pycache__", "node_modules"}
@@ -66,7 +67,8 @@ def tracked(root: str) -> list[str]:
 
 def allowed_for(rel: str) -> str:
     rel = rel.replace(os.sep, "/")
-    return "".join(v for k, v in ALLOWED.items() if rel == k or (k.endswith("/") and rel.startswith(k)))
+    allowed = [v for k, v in ALLOWED.items() if rel == k or (k.endswith("/") and rel.startswith(k))]
+    return "*" if "*" in allowed else "".join(allowed)
 
 
 def scan(text: str, allow: str = "") -> list[tuple[int, str]]:
@@ -111,6 +113,8 @@ def process(root: str, fix: bool) -> int:
         except (UnicodeDecodeError, IsADirectoryError, FileNotFoundError):
             continue
         allow = allowed_for(os.path.relpath(path, root))
+        if allow == "*":
+            continue
         hits = scan(text, allow)
         if not hits:
             continue

@@ -42,7 +42,7 @@ config and one installer. There are **no external Python packages** — only the
 | **n.panel** (`npanel`) | Web control panel for the server in a classic-desktop style: files, services, processes, users, network, logs | 1.0.0 |
 | **n.stk** (VPS STK 2) | Server control panel: nginx, services, ports, backups, firewall, users & SSH, diagnostics | 2.5.0 |
 | **n.mail** | Mail client (terminal + web) on top of Postfix/Dovecot | 1.2.0 |
-| **n.bots** | Telegram bots: Sentinel (server watcher), n.music, Notes, website uploader | 1.4.0 |
+| **n.bots** | Telegram bots: Sentinel (server watcher), n.music, Notes, website uploader | 1.4.1 |
 
 Requirements: Ubuntu 22.04/24.04, Python 3.10+ (preinstalled), `sudo`. Optional extras are named where they matter
 (`certbot`, `ufw`, `ffmpeg` + `yt-dlp`, Pillow).
@@ -500,7 +500,7 @@ drift is caught immediately. Every change ships with a changelog entry and a ver
 | **n.panel** (`npanel`) | Веб-панель управления сервером в стиле XP/98: файлы, службы, процессы, пользователи, сеть, журналы | 1.0.0 |
 | **n.stk** (VPS STK 2) | Пульт управления сервером: nginx, службы, порты, бэкапы, файрвол, пользователи и SSH, диагностика | 2.5.0 |
 | **n.mail** | Почтовый клиент (терминал + веб) поверх Postfix/Dovecot | 1.2.0 |
-| **n.bots** | Telegram-боты: Сторож, n.music, Заметки, загрузка на сайт | 1.4.0 |
+| **n.bots** | Telegram-боты: Сторож, n.music, Заметки, загрузка на сайт | 1.4.1 |
 
 Нужны: Ubuntu 22.04/24.04, Python 3.10+ (уже есть), `sudo`. Необязательные дополнения названы там, где они нужны
 (`certbot`, `ufw`, `ffmpeg` + `yt-dlp`, Pillow).
@@ -698,8 +698,8 @@ nginx `/var/lib/n-vps-stk/` · журнал изменений `/var/log/n-vps-s
 
 Удалённое сначала попадает в корзину; системные папки нельзя удалить или переименовать; копирование не перезаписывает;
 архивы с путями за пределами целевой папки отвергаются. Для правки нужен `$EDITOR` или `nano`
-(`nsuite doctor --fix` его доустановит). Значки папок и файлов — единственное место в наборе, где используются эмодзи
-(`NUI_ASCII=1` заменяет их текстом).
+(`nsuite doctor --fix` его доустановит). Значки папок и файлов (как и боты Telegram) — места в наборе, где используются эмодзи
+(`NUI_ASCII=1` заменяет значки проводника текстом).
 
 ## n.mail
 
