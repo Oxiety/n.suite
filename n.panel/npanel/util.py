@@ -8,10 +8,11 @@ from typing import List, Optional, Tuple
 
 
 class ApiError(Exception):
-    def __init__(self, message: str, status: int = 400):
+    def __init__(self, message: str, status: int = 400, pkg: str = ""):
         super().__init__(message)
         self.message = message
         self.status = status
+        self.pkg = pkg  # пакет apt, которого не хватает (для кнопки «Установить»)
 
 
 def run(cmd: List[str], timeout: int = 30, inp: Optional[str] = None) -> Tuple[int, str, str]:

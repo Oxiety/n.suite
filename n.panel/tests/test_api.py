@@ -456,3 +456,14 @@ class ThemeTests(Base):
         self.assertEqual(self.call("/api/session")[1]["theme"], "classic")
         self.assertEqual(self.call("/api/panel/settings", {"theme": "nui"})[0], 200)
         self.assertEqual(self.call("/api/panel/settings", {"theme": "neon"})[0], 400)
+
+
+class MissingToolTests(Base):
+    def test_501_carries_package_name(self):
+        import shutil
+        if shutil.which("crontab"):
+            self.skipTest("cron установлен")
+        self.login()
+        st, data = self.call("/api/cron/get?user=root")[:2]
+        self.assertEqual(st, 501)
+        self.assertEqual(data.get("pkg"), "cron")

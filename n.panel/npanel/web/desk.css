@@ -41,6 +41,8 @@ html[data-theme=classic] .win-title{height:20px;text-shadow:none}
 .wb:hover{filter:brightness(1.15)}
 html[data-theme=classic] .wb{width:16px;height:14px;border:2px outset #fff;border-radius:0;background:#c0c0c0;color:#000}
 .wb svg{width:10px;height:10px;stroke:currentColor;fill:none;stroke-width:2}
+.win.fit:not(.max){height:auto!important;max-height:calc(100% - 10px)}
+.win.fit:not(.max) .win-body{flex:0 1 auto;overflow:auto}
 .win-body{flex:1;min-height:0;display:flex;flex-direction:column;position:relative;background:var(--win-bg)}
 .rz{position:absolute;right:-3px;bottom:-3px;width:16px;height:16px;cursor:nwse-resize;touch-action:none}
 .rz.e{right:-4px;bottom:20px;top:0;width:6px;height:auto;cursor:ew-resize}.rz.s{bottom:-4px;left:0;right:20px;width:auto;height:6px;cursor:ns-resize}
@@ -54,7 +56,8 @@ html[data-theme=classic] #taskbar{border-top:2px solid #fff;box-shadow:none}
 #start svg{width:22px;height:22px}
 html[data-theme=classic] #start{color:#000;font-style:normal;text-shadow:none;border:2px outset #fff;border-radius:0;margin:2px;padding:0 8px}
 #tasks{flex:1;display:flex;gap:3px;padding:3px 6px;overflow-x:auto;scrollbar-width:none;min-width:0}
-.tbtn{flex:0 1 160px;min-width:56px;display:flex;align-items:center;gap:5px;padding:0 8px;color:#fff;font-size:12px;background:linear-gradient(#5d8cf0,#3d70d8);border:1px solid #1b3f9c;border-radius:3px;overflow:hidden;white-space:nowrap;cursor:pointer}
+.tbtn{flex:0 1 auto;max-width:240px;min-width:96px;display:flex;align-items:center;gap:5px;padding:0 8px;color:#fff;font-size:12px;background:linear-gradient(#5d8cf0,#3d70d8);border:1px solid #1b3f9c;border-radius:3px;overflow:hidden;white-space:nowrap;cursor:pointer}
+.tbtn span{overflow:hidden;text-overflow:ellipsis}
 .tbtn svg{width:16px;height:16px;flex:none}.tbtn.on{background:linear-gradient(#1c4bb8,#2a5bd0);box-shadow:inset 1px 1px 3px rgba(0,0,0,.5)}
 html[data-theme=classic] .tbtn{color:#000;background:#c0c0c0;border:2px outset #fff;border-radius:0}
 html[data-theme=classic] .tbtn.on{border-style:inset;background:repeating-conic-gradient(#c0c0c0 0 25%,#fff 0 50%) 0 0/2px 2px}
@@ -154,6 +157,8 @@ html[data-theme=classic] .ctx{background:#c0c0c0;border:2px outset #fff}
 .lg-h{background:linear-gradient(#245edb,#4a8ff0);color:#fff;padding:14px;display:flex;gap:12px;align-items:center;font:700 16px var(--font);text-shadow:1px 1px 2px #000}
 .lg-h svg{width:44px;height:44px;background:#fff;border-radius:6px;padding:3px}
 .lg-b{padding:14px;display:flex;flex-direction:column;gap:8px}.lg-b input{width:100%;min-height:30px;font-size:14px}
+.nohint{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:6px 10px;background:#fff8d0;color:#443;border-bottom:1px solid #cb9}
+html[data-theme=nui] .nohint{background:rgba(255,255,255,.08);color:inherit;border-color:rgba(255,255,255,.15)}
 .err{color:#a00;min-height:1.3em;white-space:pre-wrap}
 .tiny{font-size:11px}.nowrap{white-space:nowrap}.grow{flex:1}.mono{font-family:var(--mono)}
 .perm{border-collapse:collapse}.perm td,.perm th{padding:4px 12px;text-align:center;border:1px solid #d8d8c8}
@@ -235,7 +240,16 @@ html[data-theme=nui] .lg-h{background:linear-gradient(135deg,#2d266e,#1a1738);te
 html[data-theme=nui] .lg-h svg{background:transparent;padding:0}
 html[data-theme=nui] .err{color:#ff6b8c}
 html[data-theme=nui] .perm td,html[data-theme=nui] .perm th{border-color:var(--line)}
-html[data-theme=nui] .lg-c{fill:#8b6dff}
+html[data-theme=nui] .lg-c{fill:#7c5cff}
+/* nui в духе сайта northling: стекло, глянцевые заголовки, таблеточный таскбар */
+html[data-theme=nui] .win{border-radius:12px;backdrop-filter:blur(10px);background:rgba(20,18,43,.94)}
+html[data-theme=nui] .win-title{background:linear-gradient(180deg,rgba(255,255,255,.22) 0,rgba(255,255,255,.04) 48%,rgba(0,0,0,.12) 50%),linear-gradient(90deg,#6a4fe0,#4a7be8);color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.4);border-radius:11px 11px 0 0}
+html[data-theme=nui] .win-title>span:not(.wb)::after{content:" \2726";opacity:.7;font-size:.85em}
+html[data-theme=nui] .win:not(.active) .win-title{color:#d9d6f5;filter:saturate(.45) brightness(.85)}
+html[data-theme=nui] #taskbar{background:linear-gradient(180deg,rgba(60,50,130,.9),rgba(20,16,50,.96));backdrop-filter:blur(10px)}
+html[data-theme=nui] .tbtn{border-radius:999px;padding:0 12px;background:linear-gradient(180deg,rgba(255,255,255,.14),rgba(255,255,255,.04))}
+html[data-theme=nui] .tbtn.on{background:linear-gradient(180deg,#8b6dff,#5b5be8);color:#fff}
+html[data-theme=nui] #start{border-radius:999px}
 @media (max-width:760px),(pointer:coarse) and (max-width:1024px){
   html[data-theme=nui] .win{border-width:0;border-radius:0}html[data-theme=nui] .win-title{height:36px;border-radius:0}
   html[data-theme=nui] .wb{width:34px;height:30px}html[data-theme=nui]{--fs:14px;--tb-h:46px}

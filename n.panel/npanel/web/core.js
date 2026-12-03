@@ -72,7 +72,25 @@
   };
   D.get = function (path, p) { return D.req('GET', '/api/' + path + qs(p)); };
   D.post = function (path, b) { return D.req('POST', '/api/' + path, b || {}); };
-  D.fail = function (e) { D.toast(e && e.message ? e.message : String(e), 'bad'); };
+  /* Ошибка 501 = на сервере нет нужной программы: тихая плашка в окне вместо красного тоста */
+  D.missing = function (e) {
+    var win = D.wins.filter(function (w) { return w.el.classList.contains('active') && !w.min; })[0];
+    if (!win) { D.toast(e.message, 'bad'); return; }
+    var old = win.body.querySelector('.nohint'); if (old) old.remove();
+    var box = h('div', { cls: 'nohint' }, h('span', { text: 'Внимание: ' + e.message }));
+    if (e.pkg) box.appendChild(D.btn('Установить ' + e.pkg, function () {
+      D.post('soft/apt', { action: 'install', packages: [e.pkg] }).then(function (r) { D.openJob(r.id, 'Установка ' + e.pkg, function () { box.remove(); }); }).catch(D.fail);
+    }));
+    win.body.insertBefore(box, win.body.firstChild);
+  };
+  var lastToast = { t: '', at: 0 };
+  D.fail = function (e) {
+    if (e && e.status === 501) return D.missing(e);
+    var m = e && e.message ? e.message : String(e), now = Date.now();
+    if (m === lastToast.t && now - lastToast.at < 8000) return;  /* опрос не спамит одним и тем же */
+    lastToast = { t: m, at: now };
+    D.toast(m, 'bad');
+  };
   D.url = function (path, p) { return '/api/' + path + qs(p); };
 
   /* ── окна ───────────────────────────────────────────────────────────────── */
@@ -90,7 +108,7 @@
     var sz = deskSize(), n = D.wins.length;
     var w = Math.min(def.w || 720, sz.w - 10), hh = Math.min(def.h || 480, sz.h - 10);
     var win = { app: id, def: def, timers: [], closers: [], min: false, max: false };
-    win.setTitle = function (t) { win.title.textContent = t; win.btn.lastChild.textContent = t; };
+    win.setTitle = function (t) { win.title.textContent = t; win.btn.lastChild.textContent = t; win.btn.title = t; };
     win.close = function () {
       var go = function () {
         win.timers.forEach(clearInterval); win.closers.forEach(function (f) { try { f(); } catch (e) { /* пусто */ } });
@@ -113,9 +131,9 @@
     var bmax = h('button', { cls: 'wb max', title: 'Развернуть', on: { click: function (e) { e.stopPropagation(); D.toggleMax(win); } } }, svgBtn('M1 1h8v8H1z'));
     var bx = h('button', { cls: 'wb x', title: 'Закрыть', on: { click: function (e) { e.stopPropagation(); win.close(); } } }, svgBtn('M1 1l8 8M9 1L1 9'));
     var bar = h('div', { cls: 'win-title' }, ico(def.icon), win.title, bmin, bmax, bx);
-    win.el = h('div', { cls: 'win', style: { left: (30 + n * 26) % Math.max(40, sz.w - w) + 'px', top: (20 + n * 24) % Math.max(30, sz.h - hh) + 'px', width: w + 'px', height: hh + 'px' } }, bar, win.body,
+    win.el = h('div', { cls: 'win' + (def.fit ? ' fit' : ''), style: { left: (30 + n * 26) % Math.max(40, sz.w - w) + 'px', top: (20 + n * 24) % Math.max(30, sz.h - hh) + 'px', width: w + 'px', height: hh + 'px' } }, bar, win.body,
       h('div', { cls: 'rz' }), h('div', { cls: 'rz e' }), h('div', { cls: 'rz s' }));
-    win.btn = h('button', { cls: 'tbtn', on: { click: function () { if (!win.min && win.el.classList.contains('active')) D.minimize(win); else D.show(win); } } }, ico(def.icon), h('span', { text: def.title }));
+    win.btn = h('button', { cls: 'tbtn', title: def.title, on: { click: function () { if (!win.min && win.el.classList.contains('active')) D.minimize(win); else D.show(win); } } }, ico(def.icon), h('span', { text: def.title }));
     document.getElementById('wm').appendChild(win.el);
     document.getElementById('tasks').appendChild(win.btn);
     D.wins.push(win);
@@ -161,7 +179,7 @@
     [].forEach.call(win.el.querySelectorAll('.rz'), function (g) {
       g.addEventListener('pointerdown', function (e) {
         if (win.max) return;
-        e.preventDefault(); e.stopPropagation(); D.focus(win);
+        e.preventDefault(); e.stopPropagation(); D.focus(win); win.el.classList.remove('fit');
         var sx = e.clientX, sy = e.clientY, ow = win.el.offsetWidth, oh = win.el.offsetHeight, dx = !g.classList.contains('s'), dy = !g.classList.contains('e');
         g.setPointerCapture(e.pointerId);
         var mv = function (ev) {

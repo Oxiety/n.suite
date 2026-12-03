@@ -35,7 +35,7 @@ def journal(q: dict) -> Dict[str, Any]:
         cmd += ["-g", grep[:200]]
     rc, out, err = run(cmd, 30)
     if rc == 127:
-        raise ApiError("journalctl не найден.", 501)
+        raise ApiError("Журнал systemd (journalctl) не найден.", 501)
     if rc not in (0, 1):
         raise ApiError(err.strip() or "journalctl завершился с ошибкой", 500)
     return {"text": out, "lines": out.count("\n")}

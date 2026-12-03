@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var D = window.Desk, h = D.h;
-  D.app({ id: 'mycomp', title: 'Мой компьютер', icon: 'computer', w: 820, h: 560, single: true, desk: true, menu: 'left', desc: 'Состояние сервера', open: function (win) {
+  D.app({ id: 'mycomp', fit: true, title: 'Мой компьютер', icon: 'computer', w: 820, h: 560, single: true, desk: true, menu: 'left', desc: 'Состояние сервера', open: function (win) {
     var content = h('div', { cls: 'content plain pad' });
     var cpuG = D.graph({ points: 90 }), netG = D.graph({ points: 90 });
     var boxSys = h('div'), boxMem = h('div'), boxDisk = h('div'), boxOn = h('div'), last = null;

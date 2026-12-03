@@ -176,7 +176,7 @@
   } });
 
   /* ── Свойства и права ──────────────────────────────────────────────────── */
-  D.app({ id: 'props', title: 'Свойства', icon: 'props', w: 520, h: 560, open: function (win, a) {
+  D.app({ id: 'props', fit: true, title: 'Свойства', icon: 'props', w: 520, h: 560, open: function (win, a) {
     var p = a.path, st = null;
     var boxInfo = h('div', { cls: 'pad' }), boxPerm = h('div', { cls: 'pad' });
     var tabs = D.tabs([{ id: 'g', title: 'Общие', render: function (pane) { pane.appendChild(boxInfo); } }, { id: 'p', title: 'Права доступа', render: function (pane) { pane.appendChild(boxPerm); } }]);
