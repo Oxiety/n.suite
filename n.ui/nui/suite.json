@@ -345,6 +345,79 @@
           "why": "установка yt-dlp для n.music (nbots music setup сделает это сам)"
         }
       ]
+    },
+    "panel": {
+      "title": "n.panel",
+      "kind": "app",
+      "dir": "n.panel",
+      "pkg": "npanel",
+      "pkgpath": "n.panel/npanel",
+      "desc": "Веб-панель управления сервером в стиле классического рабочего стола: файлы, службы, процессы, пользователи, сеть, журналы",
+      "base": "/opt/n-panel",
+      "bins": [
+        "npanel"
+      ],
+      "units": [
+        "n-panel.service"
+      ],
+      "requires": [
+        "ui"
+      ],
+      "options": {
+        "no-service": {
+          "title": "только файлы и команда npanel, без службы systemd",
+          "args": [
+            "--no-service"
+          ]
+        }
+      },
+      "commands": [
+        {
+          "name": "npanel passwd ИМЯ",
+          "desc": "создать учётную запись панели или сменить пароль"
+        },
+        {
+          "name": "npanel users",
+          "desc": "список учётных записей панели"
+        },
+        {
+          "name": "npanel info",
+          "desc": "адрес панели и команда SSH-туннеля"
+        },
+        {
+          "name": "npanel serve",
+          "desc": "запустить панель вручную (обычно работает как служба n-panel)"
+        }
+      ],
+      "deps": [
+        {
+          "id": "iproute2",
+          "title": "ss (iproute2)",
+          "bin": "ss",
+          "apt": "iproute2",
+          "need": "recommended",
+          "default": true,
+          "why": "вкладка «Открытые порты» и «Соединения» в разделе «Сеть»"
+        },
+        {
+          "id": "cron",
+          "title": "cron",
+          "bin": "crontab",
+          "apt": "cron",
+          "need": "recommended",
+          "default": false,
+          "why": "раздел «Планировщик заданий»"
+        },
+        {
+          "id": "ufw",
+          "title": "ufw",
+          "bin": "ufw",
+          "apt": "ufw",
+          "need": "recommended",
+          "default": false,
+          "why": "вкладка «Файрвол» (можно установить из панели)"
+        }
+      ]
     }
   }
 }
