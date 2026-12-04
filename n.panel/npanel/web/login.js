@@ -132,7 +132,7 @@
     box.appendChild(h('div', { cls: 'dlg' }, h('div', { cls: 'lg-h' }, D.ico('logo'), h('div', null, h('div', { text: 'n.panel' }), h('div', { cls: 'tiny', text: 'Управление сервером', style: { fontWeight: 400 } }))),
       h('div', { cls: 'lg-b' }, setup ? h('div', { text: 'Учётных записей пока нет. Создайте первую командой на сервере:\nsudo npanel passwd ИМЯ', style: { whiteSpace: 'pre-wrap', background: '#fff8d6', color: '#222', padding: '8px', border: '1px solid #cdb' } }) : null,
         h('label', { text: 'Имя' }), u, h('div', { cls: 'row' }, tabKey, tabPass), keyBox, passBox, warn, err,
-        h('div', { cls: 'row', style: { justifyContent: 'space-between' } }, h('div', { cls: 'row' }, h('label', { text: 'Тема' }), themeSel), btn), h('hr'), about, ver)));
+        h('div', { cls: 'lg-go' }, btn), h('div', { cls: 'lg-theme' }, h('label', { text: 'Тема' }), themeSel), h('hr'), about, ver)));
     box.classList.add('on');
     D.wins.slice().forEach(function (w) { w.close(); });
     setMode('key');
