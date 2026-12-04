@@ -458,8 +458,10 @@
     document.getElementById('clock').textContent = D.pad(d.getHours()) + ':' + D.pad(d.getMinutes());
     document.getElementById('clock').title = d.toLocaleString('ru-RU');
   }
-  D.setTheme = function (t) {
-    D.theme = t; document.documentElement.setAttribute('data-theme', t);
+  function localTheme() { var t = ''; try { t = localStorage.getItem('npanel_theme') || ''; } catch (e) { } return ['nui', 'xp', 'classic'].indexOf(t) >= 0 ? t : ''; }
+  D.localTheme = localTheme;
+  D.setTheme = function (t, save) {
+    D.theme = t; if (save) { try { localStorage.setItem('npanel_theme', t); } catch (e) { } } document.documentElement.setAttribute('data-theme', t);
     var f = { xp: 'xp.layer.css', classic: '98.layer.css' }[t] || 'none.css';   /* окна и кнопки в темах xp и classic рисуют XP.css и 98.css */
     document.getElementById('themecss').setAttribute('href', '/vendor/' + f);
   };
@@ -489,7 +491,7 @@
     window.addEventListener('resize', function () { D.wins.forEach(function (w) { if (w.onResize) w.onResize(); }); });
     document.addEventListener('contextmenu', function (e) { if (!e.target.closest('input,textarea,.log,pre.out,.dlg-m')) e.preventDefault(); });
     D.get('session', { open: 1 }).then(function (s) {
-      D.idle = s.idle; D.setTheme(s.theme || 'nui'); D.version = s.version;
+      D.idle = s.idle; D.setTheme(localTheme() || s.theme || 'nui'); D.version = s.version;
       if (s.auth) { D.csrf = s.csrf; D.user = s.user; D.host = s.hostname; D.start(); } else D.showLogin('', s.setup);
     }).catch(function (e) { D.showLogin(e.message); });
   };
