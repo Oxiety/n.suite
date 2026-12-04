@@ -130,8 +130,10 @@
     var bmin = h('button', { cls: 'wb min', title: 'Свернуть', on: { click: function (e) { e.stopPropagation(); D.minimize(win); } } }, svgBtn('M1 8h8'));
     var bmax = h('button', { cls: 'wb max', title: 'Развернуть', on: { click: function (e) { e.stopPropagation(); D.toggleMax(win); } } }, svgBtn('M1 1h8v8H1z'));
     var bx = h('button', { cls: 'wb x', title: 'Закрыть', on: { click: function (e) { e.stopPropagation(); win.close(); } } }, svgBtn('M1 1l8 8M9 1L1 9'));
-    var bar = h('div', { cls: 'win-title' }, ico(def.icon), win.title, bmin, bmax, bx);
-    win.el = h('div', { cls: 'win' + (def.fit ? ' fit' : ''), style: { left: (30 + n * 26) % Math.max(40, sz.w - w) + 'px', top: (20 + n * 24) % Math.max(30, sz.h - hh) + 'px', width: w + 'px', height: hh + 'px' } }, bar, win.body,
+    win.title.className = 'title-bar-text';
+    bmin.setAttribute('aria-label', 'Minimize'); bmax.setAttribute('aria-label', 'Maximize'); bx.setAttribute('aria-label', 'Close');
+    var bar = h('div', { cls: 'win-title title-bar' }, ico(def.icon), win.title, h('div', { cls: 'title-bar-controls' }, bmin, bmax, bx));
+    win.el = h('div', { cls: 'win window' + (def.fit ? ' fit' : ''), style: { left: (30 + n * 26) % Math.max(40, sz.w - w) + 'px', top: (20 + n * 24) % Math.max(30, sz.h - hh) + 'px', width: w + 'px', height: hh + 'px' } }, bar, win.body,
       h('div', { cls: 'rz' }), h('div', { cls: 'rz e' }), h('div', { cls: 'rz s' }));
     win.btn = h('button', { cls: 'tbtn', title: def.title, on: { click: function () { if (!win.min && win.el.classList.contains('active')) D.minimize(win); else D.show(win); } } }, ico(def.icon), h('span', { text: def.title }));
     document.getElementById('wm').appendChild(win.el);
@@ -456,7 +458,11 @@
     document.getElementById('clock').textContent = D.pad(d.getHours()) + ':' + D.pad(d.getMinutes());
     document.getElementById('clock').title = d.toLocaleString('ru-RU');
   }
-  D.setTheme = function (t) { D.theme = t; document.documentElement.setAttribute('data-theme', t); };
+  D.setTheme = function (t) {
+    D.theme = t; document.documentElement.setAttribute('data-theme', t);
+    var f = { xp: 'xp.layer.css', classic: '98.layer.css' }[t] || 'none.css';   /* окна и кнопки в темах xp и classic рисуют XP.css и 98.css */
+    document.getElementById('themecss').setAttribute('href', '/vendor/' + f);
+  };
 
   /* ── вход и запуск ───────────────────────────────────────────────────────── */
   var started = false;
