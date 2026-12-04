@@ -15,7 +15,7 @@
   }
   function join(a, b) { return (a === '/' ? '' : a.replace(/\/$/, '')) + '/' + b; }
   function dirname(p) { var i = p.lastIndexOf('/'); return i <= 0 ? '/' : p.slice(0, i); }
-  function base(p) { return p.split('/').pop() || '/'; }
+  function base(p) { return String(p || '').split('/').pop() || '/'; }
   D.fileKind = kind;
 
   /* ── Проводник ─────────────────────────────────────────────────────────── */

@@ -9,7 +9,7 @@
         var box = h('div', { cls: 'pad' }); pane.appendChild(box);
         var themes = [['nui', 'Фирменная n.ui (тёмная)', 'Тёмный фон, лавандовые и фиолетовые акценты, как в программах набора в терминале.'], ['xp', 'Голубая (стиль XP)', 'Синие окна, зелёная кнопка «пуск», светлый рабочий стол.'], ['classic', 'Классическая (стиль 98/ME)', 'Серые объёмные окна и бирюзовый рабочий стол.']];
         box.appendChild(D.group('Тема', themes.map(function (t) {
-          return h('label', { cls: 'chk', style: { margin: '8px 0', alignItems: 'flex-start' } }, h('input', { type: 'radio', name: 'theme', checked: D.theme === t[0], on: { change: function () { D.setTheme(t[0]); D.post('panel/settings', { theme: t[0] }).catch(D.fail); } } }), h('span', null, h('b', { text: t[1] }), h('div', { cls: 'dim tiny', text: t[2] })));
+          return h('label', { cls: 'chk', style: { margin: '8px 0', alignItems: 'flex-start' } }, h('input', { type: 'radio', name: 'theme', checked: D.theme === t[0], on: { change: function () { D.setTheme(t[0], true); D.post('panel/settings', { theme: t[0] }).catch(D.fail); } } }), h('span', null, h('b', { text: t[1] }), h('div', { cls: 'dim tiny', text: t[2] })));
         })));
       } },
       { id: 'sec', title: 'Безопасность', render: function (pane) {

@@ -85,6 +85,10 @@
     var saved = ''; try { saved = localStorage.getItem('npanel_user') || ''; } catch (e) { }
     var u = h('input', { type: 'text', autocomplete: 'username', placeholder: 'Имя', autocapitalize: 'none', spellcheck: 'false', value: saved });
     var err = h('div', { cls: 'err', text: msg || '' });
+    var themeSel = h('select', { on: { change: function () { D.setTheme(themeSel.value, true); } } },
+      [['nui', 'Фирменная n.ui'], ['xp', 'Windows XP'], ['classic', 'Классика (98)']].map(function (t) { return h('option', { value: t[0], text: t[1], selected: D.theme === t[0] }); }));
+    var about = h('div', { cls: 'dim tiny', text: 'n.panel — веб-панель управления сервером из набора n.suite: файлы, службы, процессы, терминал, журналы, пользователи, сеть, обновления, резервные копии. Вход по SSH-ключу: ключ остаётся в браузере.' });
+    var ver = h('div', { cls: 'dim tiny' });
     var file = h('input', { type: 'file', style: { display: 'none' } }), fname = h('span', { cls: 'dim', text: 'файл не выбран' });
     var pick = h('button', { cls: 'btn', text: 'Выбрать файл ключа…', on: { click: function () { file.click(); } } });
     file.addEventListener('change', function () { fname.textContent = file.files[0] ? file.files[0].name : 'файл не выбран'; });
@@ -127,11 +131,12 @@
     [u, pass].forEach(function (i) { i.addEventListener('keydown', function (e) { if (e.key === 'Enter') go(); }); });
     box.appendChild(h('div', { cls: 'dlg' }, h('div', { cls: 'lg-h' }, D.ico('logo'), h('div', null, h('div', { text: 'n.panel' }), h('div', { cls: 'tiny', text: 'Управление сервером', style: { fontWeight: 400 } }))),
       h('div', { cls: 'lg-b' }, setup ? h('div', { text: 'Учётных записей пока нет. Создайте первую командой на сервере:\nsudo npanel passwd ИМЯ', style: { whiteSpace: 'pre-wrap', background: '#fff8d6', color: '#222', padding: '8px', border: '1px solid #cdb' } }) : null,
-        h('label', { text: 'Имя' }), u, h('div', { cls: 'row' }, tabKey, tabPass), keyBox, passBox, warn, err, h('div', { cls: 'row', style: { justifyContent: 'flex-end' } }, btn))));
+        h('label', { text: 'Имя' }), u, h('div', { cls: 'row' }, tabKey, tabPass), keyBox, passBox, warn, err,
+        h('div', { cls: 'row', style: { justifyContent: 'space-between' } }, h('div', { cls: 'row' }, h('label', { text: 'Тема' }), themeSel), btn), h('hr'), about, ver)));
     box.classList.add('on');
     D.wins.slice().forEach(function (w) { w.close(); });
     setMode('key');
-    D.get('session').then(function (s) { methods = s.methods || methods; if (!methods.key) mode = 'password'; setMode(methods.key ? 'key' : 'password'); (u.value ? (mode === 'key' ? pick : pass) : u).focus(); }).catch(function () { });
+    D.get('session').then(function (s) { if (s.version) ver.textContent = 'Версия ' + s.version; methods = s.methods || methods; if (!methods.key) mode = 'password'; setMode(methods.key ? 'key' : 'password'); (u.value ? (mode === 'key' ? pick : pass) : u).focus(); }).catch(function () { });
   };
 
   /* ── слежение за сеансом ───────────────────────────────────────────────────────────────────────── */
