@@ -31,3 +31,25 @@ class WrapTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AutoWidthTests(unittest.TestCase):
+    def test_menu_grows_instead_of_wrapping(self):
+        import re
+        from nui import term as T
+
+        class F:
+            out = None
+            crumbs = []
+            title = "x"
+            def size(self): return (120, 30)
+            def render(self, x): F.out = x; raise KeyboardInterrupt
+            def key(self, timeout=1): return "esc"
+            def __getattr__(self, n): return lambda *a, **k: None
+        items = [("u", "Обновить из GitHub", "подтянуть новые файлы сайта (Обновить / Принудительно / Отменить)")]
+        try:
+            T.menu(F(), "Действия", items, width=70)
+        except KeyboardInterrupt:
+            pass
+        txt = re.sub(r"\x1b\[[0-9;?]*[a-zA-Z]", "", "\n".join(F.out) if isinstance(F.out, list) else str(F.out))
+        self.assertIn("Обновить из GitHub  подтянуть новые файлы сайта (Обновить / Принудительно / Отменить)", txt)

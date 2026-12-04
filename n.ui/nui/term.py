@@ -767,9 +767,18 @@ def menu(term: Term, title: str, items: Sequence[MenuItem], subtitle: Sequence[s
         else:
             w, h = term.size()
             comp = is_compact(w)
-            bw = min(width, w - (2 if comp else 4))
+            mx = w - (2 if comp else 4)
+            # окно само растягивается под содержимое (до ширины терминала), а не переносит текст
+            nat_l = max([vlen(i[1]) for i in items] or [0])
+            nat_d = max([vlen(i[2]) for i in items if i[2]] or [0])
+            nat_s = max([vlen(x) for x in subtitle] or [0])
+            need = max(4 + 5 + nat_l + (3 + nat_d if nat_d else 0), nat_s + 4)
+            bw = min(max(width, need), mx)
             show_desc = bw >= 64
-            lw = min(34, max((bw - 10) // 2, 12)) if show_desc else max(bw - 9, 8)
+            if show_desc and bw >= 4 + 5 + nat_l + 3 + min(nat_d, 1):
+                lw = max(nat_l, 12) + 2
+            else:
+                lw = min(34, max((bw - 10) // 2, 12)) if show_desc else max(bw - 9, 8)
             dw = max(bw - 4 - (5 + lw) - 1, 0)
             hints_eff = hints or [("↑↓", "выбор"), ("Enter", "открыть"), ("Esc", "назад")]
             avail = h - 4 - footer_extra(term, hints_eff, status)
@@ -1162,8 +1171,22 @@ def list_view(term: Term, title: str, columns: Sequence[Col], load: Callable[[],
                     gaps = 2 * (len(cols) - 1)
                     fixed = sum(c.width for c in cols if c.width)
                     flex = [c for c in cols if not c.width]
-                    flex_w = max((usable - gaps - fixed) // max(len(flex), 1), 4) if flex else 0
-                    widths = [c.width or max(flex_w, c.min) for c in cols]
+                    avail_w = max(usable - gaps - fixed, 4 * max(len(flex), 1))
+                    nat = {}
+                    for c in flex:     # естественная ширина колонки = самая длинная ячейка (и заголовок)
+                        nat[id(c)] = max([vlen(_cell(r, c)) for r in view[:400]] + [vlen(c.title), c.min])
+                    share, left = {}, list(flex)
+                    while left:        # «заливка водой»: узкие колонки целиком, остаток делят широкие
+                        fair = max(avail_w - sum(share.values()), 0) // len(left)
+                        small = [c for c in left if nat[id(c)] <= fair]
+                        if not small:
+                            for c in left:
+                                share[id(c)] = max(fair, c.min, 4)
+                            break
+                        for c in small:
+                            share[id(c)] = nat[id(c)]
+                            left.remove(c)
+                    widths = [c.width or share[id(c)] for c in cols]
 
                 def row_lines(i: int) -> List[str]:
                     """Строки записи: текст переносится, ничего не обрезается."""
