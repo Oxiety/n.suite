@@ -73,3 +73,7 @@ for theme, name in (("XP", "xp"), ("98", "98")):
     subprocess.check_call([ESB, tmp, "--minify", "--target=chrome90,firefox90,safari14", "--outfile=" + os.path.join(OUT, name + ".css")])
     os.remove(tmp)
     print(name, os.path.getsize(os.path.join(OUT, name + ".css")))
+
+for name in ("xp", "98"):
+    open(os.path.join(OUT, name + ".layer.css"), "w").write('@import url("%s.css") layer(lib);\n' % name)
+open(os.path.join(OUT, "none.css"), "w").write("/* тема nui: без внешних стилей */\n")
