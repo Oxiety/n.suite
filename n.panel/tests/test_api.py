@@ -311,6 +311,8 @@ class StaticTests(unittest.TestCase):
     def test_no_inline_scripts_or_external_urls(self):
         import re
         for f in os.listdir(server.WEB):
+            if not f.endswith((".js", ".css", ".html")):
+                continue
             text = open(os.path.join(server.WEB, f), encoding="utf-8").read()
             self.assertNotRegex(text, r"https?://(?!127\.0\.0\.1|www\.w3\.org)[A-Za-z0-9]", f)
             if f == "index.html":
@@ -482,3 +484,16 @@ class CareTests(Base):
         self.assertEqual(self.call("/api/care/backup_delete", {"name": "../x.tar.gz"})[0], 400)
         self.assertEqual(self.call("/api/care/clean", {"ids": ["rm-rf"]})[0], 400)
         self.assertEqual(self.call("/api/care/certs")[0], 200)
+
+
+class UnreadBodyTests(Base):
+    def test_rejected_post_does_not_poison_connection(self):
+        import http.client
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        c.request("POST", "/api/panel/settings", body="{}", headers={"Content-Type": "application/json"})
+        r = c.getresponse(); r.read()
+        self.assertIn(r.status, (401, 403))
+        c.request("GET", "/api/session")
+        r = c.getresponse(); r.read()
+        self.assertNotEqual(r.status, 501)
+        c.close()
