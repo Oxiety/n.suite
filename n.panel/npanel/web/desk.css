@@ -1,5 +1,7 @@
 @layer lib, ours;
 @layer ours{
+@font-face{font-family:"Pixelify Sans";src:url(vendor/fonts/PixelifySans.ttf) format("truetype");font-weight:400 700;font-display:swap}
+html:is([data-theme=xp],[data-theme=classic]){--sans-serif:var(--font)}
 /* n.panel: оформление. Темы: nui (фирменная n.ui, по умолчанию), xp и classic (в духе классических рабочих столов). Без внешних файлов. */
 :root{
   --font:Tahoma,"Segoe UI",Verdana,Arial,sans-serif; --mono:"Lucida Console","DejaVu Sans Mono",Consolas,monospace; --fs:12px;
@@ -15,7 +17,7 @@
   --g-a:#4f4; --g-b:#fd4; --g-c:#6cf; --g-grid:#0a4a0a; --g-text:#7f7;
 }
 html[data-theme=classic]{
-  --font:"Pixelated MS Sans Serif",Arial,sans-serif;
+  --font:"Pixelify Sans",Tahoma,Arial,sans-serif;
   --win-bg:#c0c0c0; --face:#c0c0c0; --sel:#000080; --line:#808080; --title:linear-gradient(90deg,#000080,#1084d0);
   --title-off:linear-gradient(90deg,#808080,#b5b5b5); --win-border:#c0c0c0; --win-radius:0;
   --desk:#008080; --task:#c0c0c0; --btn-bg:#c0c0c0; --btn-border:#000; --btn-radius:0; --start:#c0c0c0; --menu-bg:#c0c0c0; --menu-side:linear-gradient(0deg,#000080,#1084d0);
@@ -277,7 +279,16 @@ html[data-theme=nui] #start{border-radius:999px}
 .care-sum{padding:10px 12px;margin-bottom:8px;border-radius:6px;font-weight:700;background:rgba(80,200,120,.18)}
 .care-sum.warn{background:rgba(255,180,60,.22)}.care-sum.bad{background:rgba(255,90,110,.22)}
 
-#login{font:var(--fs) var(--font)}#login .lg-b *{font-size:var(--fs)!important}#login .lg-b .tiny{font-size:calc(var(--fs) * .92)!important}@media (max-width:760px){#login{--fs:15px}}#login .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}#login hr{width:100%;border:0;border-top:1px solid var(--line)}
+#login{font:var(--fs) var(--font)}
+@media (max-width:760px){#login{--fs:15px}}
+#login .lg-b{gap:10px;padding:16px}
+#login .lg-b *{font-size:var(--fs)!important}#login .lg-b .tiny{font-size:calc(var(--fs) * .88)!important;line-height:1.4}
+#login .lg-b label{display:block;margin:0 0 4px;min-width:0}
+#login .lg-b .row{margin:0;gap:8px;flex-wrap:nowrap}#login .row .btn{flex:1}
+#login .err{min-height:0}#login .err:empty{display:none}
+#login .lg-go .btn{width:100%;min-height:38px}
+#login .lg-theme{display:flex;align-items:center;gap:10px}#login .lg-theme label{margin:0}#login .lg-theme select{flex:1;min-height:32px}
+#login hr{width:100%;border:0;border-top:1px solid var(--line);margin:4px 0}
 html:is([data-theme=xp],[data-theme=classic]) :is(.btn,select,input,textarea){font-family:var(--font)!important;font-size:var(--fs)!important}
 /* Темы xp и classic: окна, кнопки и поля берутся из XP.css / 98.css (vendor/), здесь только откат наших стилей к ним */
 html:is([data-theme=xp],[data-theme=classic]) .win{border:revert-layer!important;box-shadow:revert-layer!important;background:revert-layer!important;border-radius:revert-layer!important;padding:revert-layer!important}
