@@ -13,12 +13,12 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Dict, Optional
 
-from . import __version__, accounts, auth, config, cron, files, logs, net, panelapi, shell, services, software, sysinfo
+from . import __version__, accounts, auth, care, config, cron, files, logs, net, panelapi, shell, services, software, sysinfo
 from .util import ApiError
 
 WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
 MODULES = {"sys": sysinfo, "files": files, "shell": shell, "services": services, "logs": logs, "users": accounts, "net": net,
-           "cron": cron, "soft": software, "panel": panelapi}
+           "cron": cron, "soft": software, "panel": panelapi, "care": care}
 CSP = ("default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; worker-src blob:; "
        "frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'")
 MAX_JSON = 8 * 1024 * 1024
@@ -110,6 +110,7 @@ class Handler(BaseHTTPRequestHandler):
         if n > MAX_JSON:
             raise ApiError("Слишком большой запрос.", 413)
         raw = self.rfile.read(n) if n else b""
+        self._unread = 0
         if not raw:
             return {}
         try:
@@ -131,6 +132,27 @@ class Handler(BaseHTTPRequestHandler):
         self.route("POST")
 
     def route(self, method: str) -> None:
+        """Обёртка: тело запроса всегда дочитывается, иначе остаток («{}») попадёт в следующий запрос
+        на том же соединении и сервер ответит 501 «Unsupported method '{}GET'»."""
+        try:
+            self._unread = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            self._unread = 0
+            self.close_connection = True
+        try:
+            self._route(method)
+        finally:
+            n = getattr(self, "_unread", 0)
+            if n > 0:
+                if n > 1048576:
+                    self.close_connection = True
+                else:
+                    try:
+                        self.rfile.read(n)
+                    except OSError:
+                        self.close_connection = True
+
+    def _route(self, method: str) -> None:
         try:
             if not self.host_ok():
                 return self.err("Недопустимое имя сервера в запросе (Host). Добавьте его в «Настройки панели».", 421)
@@ -311,6 +333,7 @@ class Handler(BaseHTTPRequestHandler):
             raise ApiError("Файл с таким именем уже есть.", 409)
         tmp = os.path.join(folder, f".{name}.npanel-upload")
         got = 0
+        self.close_connection = True      # после загрузки файла соединение не переиспользуем
         try:
             with open(tmp, "wb") as f:
                 while got < n:

@@ -1,3 +1,5 @@
+@layer lib, ours;
+@layer ours{
 /* n.panel: оформление. Темы: nui (фирменная n.ui, по умолчанию), xp и classic (в духе классических рабочих столов). Без внешних файлов. */
 :root{
   --font:Tahoma,"Segoe UI",Verdana,Arial,sans-serif; --mono:"Lucida Console","DejaVu Sans Mono",Consolas,monospace; --fs:12px;
@@ -34,6 +36,7 @@ html[data-theme=classic] .win{border:2px outset #fff;box-shadow:2px 2px 0 #000;p
 .win-title{height:28px;flex:none;display:flex;align-items:center;gap:6px;padding:0 3px 0 6px;background:var(--title);color:var(--title-fg);font-weight:700;border-radius:var(--win-radius);text-shadow:1px 1px 1px rgba(0,0,0,.6);cursor:default;touch-action:none}
 html[data-theme=classic] .win-title{height:20px;text-shadow:none}
 .win:not(.active) .win-title{background:var(--title-off)}
+.title-bar-controls{display:flex;gap:3px;flex:none}
 .win-title svg{width:16px;height:16px;flex:none}
 .win-title span{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .wb{width:22px;height:22px;border:1px solid #fff;border-radius:4px;background:linear-gradient(135deg,#6b9bff,#2459d6);color:#fff;font:700 12px/1 var(--font);padding:0;display:flex;align-items:center;justify-content:center;cursor:pointer}
@@ -269,3 +272,19 @@ html[data-theme=nui] #start{border-radius:999px}
 }
 @media (max-width:760px){.win-title .wb.min{display:flex}.hide-m{display:none!important}}
 @media (min-width:761px){.hide-d{display:none!important}}
+.care-row{display:flex;align-items:center;gap:10px;padding:8px 4px;border-bottom:1px solid var(--line)}
+.care-sum{padding:10px 12px;margin-bottom:8px;border-radius:6px;font-weight:700;background:rgba(80,200,120,.18)}
+.care-sum.warn{background:rgba(255,180,60,.22)}.care-sum.bad{background:rgba(255,90,110,.22)}
+
+/* Темы xp и classic: окна, кнопки и поля берутся из XP.css / 98.css (vendor/), здесь только откат наших стилей к ним */
+html:is([data-theme=xp],[data-theme=classic]) .win{border:revert-layer!important;box-shadow:revert-layer!important;background:revert-layer!important;border-radius:revert-layer!important;padding:revert-layer!important}
+html:is([data-theme=xp],[data-theme=classic]) .win .win-title{background:revert-layer!important;color:revert-layer!important;text-shadow:revert-layer!important;height:auto!important;padding:revert-layer!important;border-radius:revert-layer!important;font:revert-layer!important}
+html:is([data-theme=xp],[data-theme=classic]) .win .win-title .title-bar-text{font-weight:700;color:#fff;flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;margin-right:6px}
+html:is([data-theme=xp],[data-theme=classic]) .win-title svg.ic{width:16px;height:16px;margin-right:4px}
+html:is([data-theme=xp],[data-theme=classic]) .title-bar-controls .wb{width:auto!important;height:auto!important;border:revert-layer!important;background:revert-layer!important;color:revert-layer!important;border-radius:revert-layer!important;box-shadow:revert-layer!important}
+html:is([data-theme=xp],[data-theme=classic]) .title-bar-controls .wb svg{display:none}
+html:is([data-theme=xp],[data-theme=classic]) .win .win-body{background:var(--win-bg)}
+html:is([data-theme=xp],[data-theme=classic]) .btn{background:revert-layer!important;border:revert-layer!important;box-shadow:revert-layer!important;color:revert-layer!important;font:revert-layer!important;padding:revert-layer!important;min-height:revert-layer!important;border-radius:revert-layer!important;text-shadow:revert-layer!important}
+html:is([data-theme=xp],[data-theme=classic]) :is(input[type=text],input[type=password],input[type=number],input[type=search],select,textarea){background:revert-layer!important;border:revert-layer!important;box-shadow:revert-layer!important;color:revert-layer!important;font:revert-layer!important;padding:revert-layer!important;border-radius:revert-layer!important;height:revert-layer!important}
+html:is([data-theme=xp],[data-theme=classic]) :is(input[type=checkbox],input[type=radio]){position:static!important;opacity:1!important;appearance:auto!important;-webkit-appearance:auto!important;margin:0 6px 0 0}
+}
